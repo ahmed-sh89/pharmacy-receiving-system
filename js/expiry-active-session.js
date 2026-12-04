@@ -11,6 +11,36 @@ let expirySessionOpenPromise=null;
 function expiryAuthenticationRejected(error){
     return error?.serverRejected===true && /authentication session expired or revoked|authentication required|jwt expired|token is expired|invalid jwt/i.test(String(error.message||''));
 }
+async function recoverExpiryDesktopOperation(operation,sessionId,scope,deviceId,persist){
+    const authIdentity=expirySignedAuthIdentity();
+    const guard=()=>{
+        if(scope!==expiryDraftScope() || authIdentity!==expirySignedAuthIdentity() ||
+            operation.pharmacyId!==expiryPharmacyId() || deviceId!==expiryDeviceId() ||
+            (operation.payload && operation.payload.source!=='PC'))throw new Error('Capture account changed');
+    };
+    guard();
+    // Reservation checks the owner and returns the existing outcome for this ID
+    // even when the original signed session can no longer be opened.
+    const row=await authRpc('reserve_pharmflow_expiry_capture_v1',{
+        p_pharmacy_id:operation.pharmacyId,p_operation_id:operation.id
+    });
+    guard();
+    if(row?.operation_id!==operation.id)throw new Error('Capture check could not be confirmed');
+    if(row.status==='COMMITTED'){
+        const kind=operation.payload?.kind || (row.result?.review_id?'UNKNOWN':'KNOWN');
+        const acknowledgement=ExpiryOperation.acknowledgement(row.result,operation.id,kind);
+        operation.sessionRecoveryRequired=true;
+        return acknowledgement;
+    }
+    if(row.status!=='RESERVED')throw new Error('Capture is no longer available for retry');
+    operation.sessionId=sessionId;
+    if(operation.payload)operation.payload={...operation.payload,device_id:deviceId};
+    operation.sessionRecoveryRequired=false;
+    operation.authRecoveryRequired=false;
+    await persist('DRAFT');
+    guard();
+    return null;
+}
 async function prepareExpiryAuthenticatedRetry(operation,scope){
     const guard=()=>{if(scope!==expiryDraftScope() || operation.pharmacyId!==expiryPharmacyId() || (operation.payload && operation.payload.device_id!==expiryDeviceId()))throw Error('Capture account changed');};
     guard();
@@ -50,13 +80,13 @@ async function ensureExpiryActiveSession(options={}){
     const {key,session}=expiryHandheldSession(),scope=expiryDraftScope();
     const authIdentity=expirySignedAuthIdentity();
     if(options.fresh && expirySessionOpenPromise?.settled)expirySessionOpenPromise=null;
-    if(expirySessionOpenPromise?.scope===scope && expirySessionOpenPromise.authIdentity===authIdentity)return expirySessionOpenPromise.promise;
+    if(expirySessionOpenPromise?.scope===scope && expirySessionOpenPromise.authIdentity===authIdentity && expirySessionOpenPromise.deviceId===session.deviceId)return expirySessionOpenPromise.promise;
     const promise=authRpc('get_pharmflow_expiry_auth_session_v1',{p_pharmacy_id:expiryPharmacyId(),p_device_id:session.deviceId}).then(row=>{
-        if(scope!==expiryDraftScope() || authIdentity!==expirySignedAuthIdentity() || !row?.session_id || row.status!=='OPEN')throw new Error('Signed session acknowledgement mismatch');
+        if(scope!==expiryDraftScope() || authIdentity!==expirySignedAuthIdentity() || session.deviceId!==expiryDeviceId() || !row?.session_id || row.status!=='OPEN')throw new Error('Signed session acknowledgement mismatch');
         session.id=row.session_id;session.authSessionId=row.auth_session_id;session.serverOpened=true;session.closed=false;
         sessionStorage.setItem(key,JSON.stringify(session));return row.session_id;
     });
-    const entry={scope,authIdentity,promise,settled:false};expirySessionOpenPromise=entry;
+    const entry={scope,authIdentity,deviceId:session.deviceId,promise,settled:false};expirySessionOpenPromise=entry;
     try{return await promise;}catch(error){if(expirySessionOpenPromise===entry)expirySessionOpenPromise=null;throw error;}finally{entry.settled=true;}
 }
 async function closeExpiryActiveSession(){

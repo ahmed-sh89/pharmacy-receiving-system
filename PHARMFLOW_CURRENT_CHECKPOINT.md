@@ -1,5 +1,11 @@
 # PharmFlow current checkpoint — 16 November 2026
 
+## Desktop Expiry save recovery — 4 December 2026
+
+Production baseline `a1dce8073dbe09017b67e7d1fa0655fa48d24e8f`. The live save endpoint rejected requests with session scope errors. A read-only check found no operation for the reported serial and batch in the incident window. New desktop drafts use the server-confirmed session at save time. An explicit retry checks the existing pharmacy-scoped operation before moving an uncommitted draft to the current session. A committed operation returns its original outcome without a new capture.
+
+Release branch `fix/expiry-save-production-20261204`. The owner authorized a direct Production hotfix on 4 December 2026. The repair uses the existing session and operation APIs. After Pages publishes the release, verify the live build and retry the retained desktop capture after signing in with the same pharmacy account. Confirm the capture is counted once.
+
 ## Manage Orders Excel upload hotfix — 26 November 2026
 
 Production baseline `12764f2f4b1de03e10f7c7fed81a9c703001329f`. The reported upload reached the order preflight without the secure Excel reader in the browser. Read-only Production checks found no matching order, source rows, active manifest entry, or workspace history entry. The Production reader asset was available during investigation. Manage Orders now retries loading the pinned same-site reader before parsing, using the existing worker and workbook limits. Focused tests and the build passed. After Pages publishes the hotfix, retry the original file and confirm the order appears under Current Workspace.

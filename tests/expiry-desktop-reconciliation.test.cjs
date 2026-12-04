@@ -17,3 +17,19 @@ test('Concurrent queue write after server read prevents deletion of newer local 
 test('Account change during server read retains old account queue',async()=>{const h=harness(),d=draft();await h.c.store.put('u/p',d);h.c.authRpc=async()=>{h.c.scope='other/p';return [receipt(d)]};await assert.rejects(h.c.reconcileExpiryDesktopDrafts(),/account/);assert.ok(await h.c.store.get('u/p'))});
 test('Inventory evidence is read-only and source session remains immutable across PC refresh',async()=>{const h=harness(),d=draft();await h.c.store.put('u/p',d);const snapshot=structuredClone(d);h.c.rows=[receipt(d)];await h.c.reconcileExpiryDesktopDrafts();assert.deepEqual(d,snapshot);assert.deepEqual(h.c.rows,[receipt(d)]);assert.equal(h.c.calls.every(x=>x.n.startsWith('list_')),true)});
 test('Handheld reconciliation reader and guard behavior are unchanged',async()=>{const h=harness(),d=draft();d.operation.payload.source='HANDHELD';d.operation.payload.worker_id='worker';h.c.rows=[receipt(d)];await h.c.op.readReceipt(d.operation,h.c.authRpc);assert.equal(h.c.calls[0].n,'list_pharmflow_expiry_capture_receipts_v1');h.c.expiryIsHandheld=()=>true;await h.c.reconcileExpiryDesktopDrafts();assert.equal(h.c.calls.length,1)});
+
+test('A signed-session rejection leaves the old draft available to resume after signing in', async()=>{
+ const h=harness(),d=draft();
+ h.c.ExpiryDraftStore=h.c.store;
+ h.c.renderExpiryRecoverableDrafts=async()=>{};
+ h.c.setExpiryStatus=()=>{};
+ await h.c.store.put('u/p',d);
+ h.c.authRpc=async(name,args)=>{
+  h.c.calls.push({name,args});
+  throw Object.assign(new Error('Signed session scope mismatch'),{serverRejected:true,httpStatus:400});
+ };
+ assert.equal(await h.c.prepareExpiryDraftRecovery(),true);
+ assert.equal(h.c.ExpiryCaptureEngine.pendingDraft.draft.operation.id,d.operation.id);
+ assert.deepEqual(h.c.calls.map(call=>call.name),['list_pharmflow_expiry_desktop_session_v1']);
+ assert.equal((await h.c.store.get('u/p')).operation.sessionId,'original');
+});
