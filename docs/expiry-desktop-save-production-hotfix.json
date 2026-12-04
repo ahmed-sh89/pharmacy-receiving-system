@@ -1,0 +1,13 @@
+{
+  "production_base": "a1dce8073dbe09017b67e7d1fa0655fa48d24e8f",
+  "changes": {
+    "PHARMFLOW_CHANGELOG.md": "9c9c0adc54cf36ab295f6848832e757a03556493",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "21c26c3231c01adc20517227356340a5ac9277cb",
+    "index.html": "128a0e3581ac8c19cd992cb5c90dfabbf90a4e32",
+    "js/expiry-active-session.js": "0f2a5fa9bf77bb9f84181ab1e30e80e9b2fe9946",
+    "js/expiry-evidence.js": "9ee69b4db8934e5b0f8c9f254e68cdf2c0dacf1a",
+    "js/expiry.js": "d4c84b94d99e7bbf33b5ab4504a8a83c85143484",
+    "tests/expiry-desktop-reconciliation.test.cjs": "9ab929df9f2f181b85931582d51e8aad9f2a326b",
+    "tests/expiry-desktop-save-session.test.cjs": "06c17607ac64c10ed913171e5641caa5e2a7be63"
+  }
+}
