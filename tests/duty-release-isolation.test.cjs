@@ -14,12 +14,14 @@ const productionHistoryHotfix=JSON.parse(fs.readFileSync('docs/receiving/item-hi
 const movementSpeed=JSON.parse(fs.readFileSync('docs/receiving/item-movement-speed-staging.json','utf8'));
 const activeOrderClose=JSON.parse(fs.readFileSync('docs/receiving/active-order-close-production-hotfix.json','utf8'));
 const orderExcelReader=JSON.parse(fs.readFileSync('docs/receiving/order-excel-reader-production-hotfix.json','utf8'));
+const expiryDesktopSave=JSON.parse(fs.readFileSync('docs/expiry-desktop-save-production-hotfix.json','utf8'));
+const currentProductionChanges={...orderExcelReader.changes,...expiryDesktopSave.changes};
 const historical=JSON.parse(fs.readFileSync('docs/duty/RELEASE_MANIFEST.json','utf8'));
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const blobHash=bytes=>crypto.createHash('sha1').update(Buffer.from(`blob ${bytes.length}\0`)).update(bytes).digest('hex');
 function verifyRelease(read=path=>fs.readFileSync(path)){
  for(const [path,productionBlob] of Object.entries(manifest.protected_files)){
-  const expected=orderExcelReader.changes[path] ?? activeOrderClose.changes[path] ?? movementSpeed.changes[path] ?? productionHistoryHotfix.changes[path] ?? productionTransfer.changes[path] ?? transfer.changes[path] ?? itemHistory.changes[path] ?? activation.changes[path] ?? login.changes[path] ?? manifest.approved_changes[path] ?? productionBlob;
+  const expected=currentProductionChanges[path] ?? activeOrderClose.changes[path] ?? movementSpeed.changes[path] ?? productionHistoryHotfix.changes[path] ?? productionTransfer.changes[path] ?? transfer.changes[path] ?? itemHistory.changes[path] ?? activation.changes[path] ?? login.changes[path] ?? manifest.approved_changes[path] ?? productionBlob;
   assert.equal(blobHash(read(path)),expected,path);
  }
 }
@@ -75,7 +77,7 @@ test('transfer pilot only changes its declared protected surfaces',()=>{
   'PHARMFLOW_CURRENT_CHECKPOINT.md','css/receiving-history.css','index.html','js/config.js',
   'js/permissions.js','js/receiving-history.js','vite.config.js'
  ]);
- for(const [file, expected] of Object.entries(transfer.changes))assert.equal(blobHash(fs.readFileSync(file)),orderExcelReader.changes[file] ?? activeOrderClose.changes[file] ?? movementSpeed.changes[file] ?? productionHistoryHotfix.changes[file] ?? productionTransfer.changes[file] ?? expected,file);
+ for(const [file, expected] of Object.entries(transfer.changes))assert.equal(blobHash(fs.readFileSync(file)),currentProductionChanges[file] ?? activeOrderClose.changes[file] ?? movementSpeed.changes[file] ?? productionHistoryHotfix.changes[file] ?? productionTransfer.changes[file] ?? expected,file);
 });
 
 test('production handoff preserves accepted Staging runtime except for declared activation files',()=>{
@@ -83,7 +85,7 @@ test('production handoff preserves accepted Staging runtime except for declared 
   'PHARMFLOW_CURRENT_CHECKPOINT.md','index.html','js/config.js','js/item-transfer-staging.js','js/receiving-history.js'
  ]);
  for(const [file, expected] of Object.entries(productionTransfer.changes)){
-  assert.equal(blobHash(fs.readFileSync(file)),orderExcelReader.changes[file] ?? activeOrderClose.changes[file] ?? movementSpeed.changes[file] ?? productionHistoryHotfix.changes[file] ?? expected,file);
+  assert.equal(blobHash(fs.readFileSync(file)),currentProductionChanges[file] ?? activeOrderClose.changes[file] ?? movementSpeed.changes[file] ?? productionHistoryHotfix.changes[file] ?? expected,file);
  }
  for(const [file, expected] of Object.entries(productionTransfer.sql)){
   assert.equal(blobHash(fs.readFileSync(file)),expected,file);
@@ -96,7 +98,7 @@ test('history and update notice hotfix only changes its declared protected files
  ]);
  for(const [file, expected] of Object.entries(productionHistoryHotfix.changes)){
   assert.ok(Object.hasOwn(manifest.protected_files,file),file);
-  assert.equal(blobHash(fs.readFileSync(file)),orderExcelReader.changes[file] ?? activeOrderClose.changes[file] ?? movementSpeed.changes[file] ?? expected,file);
+  assert.equal(blobHash(fs.readFileSync(file)),currentProductionChanges[file] ?? activeOrderClose.changes[file] ?? movementSpeed.changes[file] ?? expected,file);
  }
 });
 
@@ -120,7 +122,7 @@ test('movement speed preview only changes its declared runtime surfaces',()=>{
    "vite.config.js"
  ]);
  for(const [file, expected] of Object.entries(movementSpeed.changes)){
-  assert.equal(blobHash(fs.readFileSync(file)),orderExcelReader.changes[file] ?? activeOrderClose.changes[file] ?? expected,file);
+  assert.equal(blobHash(fs.readFileSync(file)),currentProductionChanges[file] ?? activeOrderClose.changes[file] ?? expected,file);
  }
 });
 
@@ -131,7 +133,7 @@ test('Active Order close only changes its declared protected files',()=>{
  git('merge-base','--is-ancestor',activeOrderClose.production_base,'HEAD');
  for(const [file, expected] of Object.entries(activeOrderClose.changes)){
   assert.ok(Object.hasOwn(manifest.protected_files,file),file);
-  assert.equal(blobHash(fs.readFileSync(file)),orderExcelReader.changes[file] ?? expected,file);
+  assert.equal(blobHash(fs.readFileSync(file)),currentProductionChanges[file] ?? expected,file);
  }
  for(const [file, expected] of Object.entries(activeOrderClose.sql)){
   assert.equal(blobHash(fs.readFileSync(file)),expected,file);
@@ -144,6 +146,17 @@ test('Manage Orders Excel reader hotfix matches its reviewed files',()=>{
  ]);
  git('merge-base','--is-ancestor',orderExcelReader.production_base,'HEAD');
  for(const [file, expected] of Object.entries(orderExcelReader.changes)){
+  assert.equal(blobHash(fs.readFileSync(file)),expiryDesktopSave.changes[file] ?? expected,file);
+ }
+});
+
+test('Desktop Expiry save hotfix matches its reviewed files',()=>{
+ assert.deepEqual(Object.keys(expiryDesktopSave.changes).sort(),[
+  'PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md','index.html','js/expiry-active-session.js',
+  'js/expiry-evidence.js','js/expiry.js','tests/expiry-desktop-reconciliation.test.cjs','tests/expiry-desktop-save-session.test.cjs'
+ ]);
+ git('merge-base','--is-ancestor',expiryDesktopSave.production_base,'HEAD');
+ for(const [file, expected] of Object.entries(expiryDesktopSave.changes)){
   assert.equal(blobHash(fs.readFileSync(file)),expected,file);
  }
 });

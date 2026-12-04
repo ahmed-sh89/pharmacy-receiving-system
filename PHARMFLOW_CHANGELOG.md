@@ -1,3 +1,7 @@
+## 4 December 2026 — Desktop Expiry save recovery
+
+Desktop Expiry retains drafts when a session changes and checks the original operation before retrying. Captures that were already recorded are acknowledged without adding to the quantity.
+
 ## 26 November 2026 — Manage Orders Excel upload hotfix
 
 Manage Orders retries loading the secure Excel reader when it is missing from the page. The retry keeps the existing workbook validation and reports a clear reload instruction if the reader stays unavailable.

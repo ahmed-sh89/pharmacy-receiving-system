@@ -8,7 +8,7 @@ function renderExpiryEvidence(){
         const resolve=document.getElementById('btnResolveExpiryNow');
         const save=document.getElementById('btnSaveExpiryCapture');
         if(resolve){resolve.hidden=!unknown;resolve.disabled=engine.busy||engine.saveUncertain||!ExpiryReviewBackend.ready;}
-        if(save){save.classList.toggle('is-review-secondary',unknown);if(unknown)save.textContent=engine.saveUncertain?'CHECK / RETRY SAVE':engine.busy?'SAVING…':'Save for Review';}
+        if(save){save.classList.toggle('is-review-secondary',unknown);if(unknown)save.textContent=engine.busy?'SAVING…':(engine.saveUncertain||engine.operation?.sessionRecoveryRequired)?'CHECK / RETRY SAVE':'Save for Review';}
     }
     panel.hidden=!expiryIsHandheld() || !engine.currentItem?.needsReview;
     expiryPreviewURLs.forEach(url=>URL.revokeObjectURL(url));expiryPreviewURLs=[];
@@ -48,8 +48,11 @@ function bindExpiryEvidence(){
     });
 }
 
+function expiryDesktopSessionRejected(error){
+    return error?.serverRejected===true && /^(?:Signed session scope mismatch|Session scope mismatch|Session closed(?:; Sign In required)?|Operation belongs to another session|Historical operation cannot join a session)$/.test(String(error.message||''));
+}
 function expiryDraftDiscardable(draft){
-    return draft.status==="DRAFT" && !!draft.operation?.id && !draft.operation?.payload;
+    return draft.status==="DRAFT" && !!draft.operation?.id && !draft.operation?.payload && !draft.operation.sessionRecoveryRequired;
 }
 async function reconcileExpiryDesktopDrafts(){
     if(expiryIsHandheld())return;
@@ -63,7 +66,16 @@ async function reconcileExpiryDesktopDrafts(){
         if(draft.scope!==scope || op?.pharmacyId!==expiryPharmacyId() || !op?.payload || op.payload.source!=='PC' || !op.sessionId)continue;
         const reconcile=async()=>{
             guard();
-            const receipt=await ExpiryOperation.readReceipt(op,authRpc);guard();
+            let receipt;
+            try{receipt=await ExpiryOperation.readReceipt(op,authRpc);}
+            catch(error){
+                guard();
+                // A new sign-in can no longer read the old session. Keep the
+                // draft available for the user's explicit Save retry.
+                if(expiryDesktopSessionRejected(error))return;
+                throw error;
+            }
+            guard();
             if(!receipt)return;
             if(receipt.created_by!==AuthState.user?.id)throw new Error('Capture receipt owner mismatch');
             await ExpiryDraftStore.removeVerified(scope,key,draft,guard);guard();

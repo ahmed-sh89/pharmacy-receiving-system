@@ -398,8 +398,8 @@ async function openExpiryRecentScans(){return openExpiryHandheldHistory();}
 
 function expiryDraftSnapshot(status="DRAFT"){
     if(ExpiryCaptureEngine.currentItem && !ExpiryCaptureEngine.operation && !ExpiryCaptureEngine.saveUncertain){
-        const active=expiryHandheldSession().session;
-        ExpiryCaptureEngine.operation={id:crypto.randomUUID(),pharmacyId:expiryPharmacyId(),...(active.serverOpened&&!active.closed?{sessionId:active.id}:{})};
+        const active=expiryIsHandheld()?expiryHandheldSession().session:null;
+        ExpiryCaptureEngine.operation={id:crypto.randomUUID(),pharmacyId:expiryPharmacyId(),...(active?.serverOpened&&!active.closed?{sessionId:active.id}:{})};
     }
     const session=expiryIsHandheld()?expiryHandheldSession().session:null;
     return {deviceId:session?.deviceId||null,sessionId:session?.id||null,sourceKey:ExpiryCaptureEngine.draftSourceKey||null,
@@ -473,13 +473,18 @@ async function restoreExpiryDraft(){
     for(const [id,value] of Object.entries({expiryItemName:draft.item.itemName,expiryItemCode:draft.item.itemCode||"Needs Review",expiryItemGTIN:draft.item.identifierDisplay,expiryItemCategory:draft.item.groupName||"Pending",expiryItemBatch:draft.batch||draft.gs1?.lot,expiryItemSerial:draft.serial||draft.gs1?.serial})){
         const el=document.getElementById(id);if(el)el.textContent=value||"—";
     }
-    const button=document.getElementById("btnSaveExpiryCapture");if(button){button.disabled=ExpiryCaptureEngine.saveUncertain && !ExpiryCaptureEngine.operation?.payload;button.textContent=ExpiryCaptureEngine.saveUncertain && ExpiryCaptureEngine.operation?"CHECK / RETRY SAVE":"SAVE & NEXT";}
+    const operation=ExpiryCaptureEngine.operation;
+    const button=document.getElementById("btnSaveExpiryCapture");
+    if(button){
+        button.disabled=ExpiryCaptureEngine.saveUncertain && !operation?.payload && !operation?.sessionRecoveryRequired;
+        button.textContent=operation&&(ExpiryCaptureEngine.saveUncertain||operation.sessionRecoveryRequired)?"CHECK / RETRY SAVE":"SAVE & NEXT";
+    }
     renderExpiryEvidence();
     if(ExpiryCaptureEngine.saveUncertain){
         ["expiryQuantity","expiryBatchInput","expirySerialInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=true;});
         ["expiryMonth","expiryYear","expiryWorkerSelect"].forEach(id=>setExpirySelectDisabled(document.getElementById(id),true));
     }
-    setExpiryStatus(ExpiryCaptureEngine.saveUncertain?"error":"action",ExpiryCaptureEngine.operation?.authRecoveryRequired?"Session recovery required. Sign in, then retry your retained capture.":ExpiryCaptureEngine.saveUncertain?(ExpiryCaptureEngine.operation?"RESULT UNCERTAIN — CHECK / RETRY SAME OPERATION; DO NOT RESCAN":"RESULT UNCERTAIN — DO NOT RESEND"):"UNSAVED CAPTURE RESTORED");
+    setExpiryStatus(ExpiryCaptureEngine.saveUncertain?"error":"action",ExpiryCaptureEngine.operation?.sessionRecoveryRequired?"Capture retained. Retry Save to check this capture.":ExpiryCaptureEngine.operation?.authRecoveryRequired?"Session recovery required. Sign in, then retry your retained capture.":ExpiryCaptureEngine.saveUncertain?(ExpiryCaptureEngine.operation?"RESULT UNCERTAIN — CHECK / RETRY SAME OPERATION; DO NOT RESCAN":"RESULT UNCERTAIN — DO NOT RESEND"):"UNSAVED CAPTURE RESTORED");
     return true;
 }
 
@@ -1079,7 +1084,10 @@ async function saveExpiryCapture(options={}){
     const saveClock=()=>typeof performance!=="undefined"?performance.now():Date.now();
     const handlerStarted=saveClock();
     if((!expiryIsHandheld() && typeof expiryHasClearIntent==="function" && expiryHasClearIntent()) || ExpiryCaptureEngine.busy || ExpiryCaptureEngine.resolving){setExpiryStatus("busy","SAVE IN PROGRESS — WAIT FOR THE RESULT");return;}
-    if(ExpiryCaptureEngine.saveUncertain && !ExpiryCaptureEngine.operation?.payload){setExpiryStatus("error","RESULT UNCERTAIN — NO SAFE RETRY PAYLOAD; CONTACT SUPPORT BEFORE RESCANNING");return;}
+    if(ExpiryCaptureEngine.saveUncertain && !ExpiryCaptureEngine.operation?.payload &&
+        (expiryIsHandheld() || !ExpiryCaptureEngine.operation?.sessionRecoveryRequired)){
+        setExpiryStatus("error","RESULT UNCERTAIN — NO SAFE RETRY PAYLOAD; CONTACT SUPPORT BEFORE RESCANNING");return;
+    }
 
     cancelExpiryScanAutoClear();
 
@@ -1157,7 +1165,7 @@ async function saveExpiryCapture(options={}){
     const saveScope=expiryDraftScope();
     try{
         const pharmacyId = expiryPharmacyId();
-        const deviceId = (typeof ensureDeviceId === "function") ? ensureDeviceId() : "";
+        const deviceId = expiryDeviceId();
 
         if(!pharmacyId || (ExpiryCaptureEngine.draftScope && ExpiryCaptureEngine.draftScope!==expiryDraftScope())) throw new Error("Capture account changed");
         await measuredPersist();
@@ -1179,17 +1187,28 @@ async function saveExpiryCapture(options={}){
             batch_no:gs1.lot||null,sample_serial:gs1.serial||null,device_id:deviceId,source:expiryCurrentSource(),
             item_code:item.itemCode,item_name:item.itemName,category:item.category||"",...(item.needsReview&&ExpiryCaptureEngine.identificationNote?{identification_note:ExpiryCaptureEngine.identificationNote}:{})};
         const operation=ExpiryCaptureEngine.operation;
-        const recoveredReceipt=operation.authRecoveryRequired?await prepareExpiryAuthenticatedRetry(operation,saveScope):null;
-        if(!recoveredReceipt){const start=saveClock(),sessionId=await ensureExpiryActiveSession();timings.rpcMs+=saveClock()-start;
-            // Persisted operations belong to their original session, including ACK retries after Clear.
+        const handheld=expiryIsHandheld();
+        const recoveredReceipt=handheld&&operation.authRecoveryRequired?await prepareExpiryAuthenticatedRetry(operation,saveScope):null;
+        let previousAcknowledgement,sessionAuthIdentity;
+        if(!recoveredReceipt){
+            const start=saveClock(),sessionId=await ensureExpiryActiveSession({fresh:!handheld&&(operation.sessionRecoveryRequired||operation.authRecoveryRequired)});
+            sessionAuthIdentity=expirySignedAuthIdentity();
+            timings.rpcMs+=saveClock()-start;
+            if(saveScope!==expiryDraftScope() || deviceId!==expiryDeviceId())throw new Error("Capture account changed");
+            if(!handheld && (operation.sessionRecoveryRequired || operation.authRecoveryRequired ||
+                (operation.sessionId && operation.sessionId!==sessionId) ||
+                (operation.payload && operation.payload.device_id!==deviceId))){
+                previousAcknowledgement=await recoverExpiryDesktopOperation(operation,sessionId,saveScope,deviceId,measuredPersist);
+            }
             if(!operation.sessionId){if(operation.payload)throw new Error("Pending capture session identity unavailable — capture retained for reconciliation");operation.sessionId=sessionId;await measuredPersist();}
         }
         const measuredRpc=async(name,args)=>{const start=saveClock();try{
+            if(!handheld && (sessionAuthIdentity!==expirySignedAuthIdentity() || saveScope!==expiryDraftScope() || deviceId!==expiryDeviceId()))throw new Error("Capture account changed");
             if(name==="save_pharmflow_expiry_capture_v3")return await authRpc(expiryIsHandheld()?"save_pharmflow_expiry_session_capture_v2":"save_pharmflow_expiry_desktop_capture_v1",{...args,p_session_id:operation.sessionId});
             return await authRpc(name,args);
         }finally{timings.rpcMs+=saveClock()-start;}};
         const measuredUpload=async(path,file)=>{const start=saveClock();try{return await ExpiryOperation.upload(path,file);}finally{timings.photoMs+=saveClock()-start;}};
-        const saveResult=recoveredReceipt?.acknowledgement || await ExpiryOperation.save({rpc:measuredRpc,upload:measuredUpload,
+        const saveResult=previousAcknowledgement || recoveredReceipt?.acknowledgement || await ExpiryOperation.save({rpc:measuredRpc,upload:measuredUpload,
             persist:measuredPersist,scope:saveScope,currentScope:expiryDraftScope,
             operation,payload,photos:ExpiryCaptureEngine.reviewPhotos,uuid:()=>crypto.randomUUID(),
             // Desktop known writes reserve atomically inside the verified session RPC.
@@ -1208,7 +1227,7 @@ async function saveExpiryCapture(options={}){
 
         const worker = ExpiryCaptureEngine.workers.find(w => w.worker_id === workerId);
         const saved = document.getElementById("expiryLastSaved");
-        if(saved && !expiryIsHandheld()){
+        if(saved && !expiryIsHandheld() && !previousAcknowledgement){
             saved.innerHTML =
                 `<strong>${expiryEscapeHtml(item.itemName)}</strong>` +
                 `<span>Qty ${quantity} • ${expiryEscapeHtml(expiryMonthName(month))} ${year} • ${expiryEscapeHtml(worker?.worker_name || "")}</span>`;
@@ -1216,7 +1235,7 @@ async function saveExpiryCapture(options={}){
 
         ExpiryCaptureEngine.saveUncertain=false;
         resetExpiryCaptureForm({focus:!expiryIsHandheld()});
-        setExpiryStatus("success",expiryIsHandheld()?(item.needsReview?"Submitted for Review · Ready to Scan":"Saved · Ready to Scan"):options.auto?"✓ AUTO SAVED — NEXT ITEM":"✓ SAVED — NEXT ITEM");
+        setExpiryStatus("success",previousAcknowledgement?"✓ ORIGINAL SAVE ALREADY RECORDED — NEXT ITEM":expiryIsHandheld()?(item.needsReview?"Submitted for Review · Ready to Scan":"Saved · Ready to Scan"):options.auto?"✓ AUTO SAVED — NEXT ITEM":"✓ SAVED — NEXT ITEM");
         scheduleExpirySavedAutoClear();
         timings.ackTransitionMs=saveClock()-acknowledgementStarted;
         ExpiryCaptureEngine.lastSaveTiming={...timings,totalMs:saveClock()-saveStarted,kind:item.needsReview?"UNKNOWN":"KNOWN"};
@@ -1227,6 +1246,10 @@ async function saveExpiryCapture(options={}){
         if(item.needsReview&&typeof ExpiryReviewBackend!=="undefined")await ExpiryReviewBackend.refresh();
         refreshExpiryCapturedCount();
 
+        if(previousAcknowledgement){
+            await refreshExpiryCurrentState();
+            return saveResult;
+        }
         await refreshExpiryCurrentState({confirmedSessionId:operation.sessionId,confirmedOperationId:operation.id});
         if(saveScope===expiryDraftScope() && !item.needsReview && typeof window.flashExpirySessionGroup==="function"){
             window.flashExpirySessionGroup(saveResult.state_id,operation.sessionId,operation.id);
@@ -1258,6 +1281,14 @@ async function saveExpiryCapture(options={}){
                 if(saveScope===expiryDraftScope() && restored)setExpiryStatus("action","Session restored. Retry save to check your retained capture.");
                 else if(!AuthState.session && typeof setAuthMessage==="function")setAuthMessage(message,"error");
             }
+        }else if(!expiryIsHandheld() && saveScope===expiryDraftScope() && expiryDesktopSessionRejected(error) && ExpiryCaptureEngine.operation){
+            const operation=ExpiryCaptureEngine.operation;
+            operation.sessionRecoveryRequired=true;
+            ExpiryCaptureEngine.saveUncertain=!!operation.payload;
+            await measuredPersist(operation.payload?"UNCERTAIN":"DRAFT").catch(()=>{});
+            const signIn=/^Session scope mismatch$|Sign In required/.test(String(error.message));
+            setExpiryStatus("error",signIn?"Expiry session changed. Sign out and back in, then retry Save. Your capture is retained.":"Expiry session changed. Retry Save to check your retained capture.");
+            if(button){button.disabled=false;button.textContent="CHECK / RETRY SAVE";}
         }else if(error?.expiryOutcome==="rejected" && ExpiryCaptureEngine.operation?.payload && !/Session closed|Signed session scope/i.test(String(error.message))){
             const rejectedPayload=ExpiryCaptureEngine.operation.payload;
             ExpiryCaptureEngine.operation.payload=null;
