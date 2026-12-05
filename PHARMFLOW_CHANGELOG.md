@@ -1,3 +1,7 @@
+## 6 December 2026 — Engineering documentation (no runtime change)
+
+Added `CLAUDE.md` and `docs/PHARMFLOW_CODE_MAP.md`. Recorded the verified environment state, known issues and the owner workflow in the checkpoint, Decision Register, Master Spec and Test Matrix. No application, database or deployment changes.
+
 ## 4 December 2026 — Desktop Expiry save recovery
 
 Desktop Expiry retains drafts when a session changes and checks the original operation before retrying. Captures that were already recorded are acknowledged without adding to the quantity.
