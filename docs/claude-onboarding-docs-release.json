@@ -2,7 +2,7 @@
   "production_base": "13a07197a1e112cefa654d450334a8c6bac3561f",
   "scope": "Documentation only: Claude engineering onboarding (6 December 2026). No runtime, database or deployment change.",
   "changes": {
-    "PHARMFLOW_CHANGELOG.md": "5415c5e6febbdf3de81518e465470826a3baa1c4",
-    "PHARMFLOW_CURRENT_CHECKPOINT.md": "8abce244e2668b0ead94cae4359f3e2bb960e403"
+    "PHARMFLOW_CHANGELOG.md": "3a092357e85592e8518ddd6b55b139ceca02f3b5",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "fedf213365d16826d23d82824732dcc6c1e5448e"
   }
 }
