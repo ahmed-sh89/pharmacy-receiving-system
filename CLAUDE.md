@@ -14,7 +14,7 @@ Never assume a recorded SHA is current. Never revive reverted or superseded expe
 ## Environments
 - Repository `ahmed-sh89/pharmacy-receiving-system`. `main` = Production, protected by a ruleset (PR plus the required "PharmFlow security checks" status check; no force-push or deletion).
 - Production hosting: GitHub Pages via `.github/workflows/deploy.yml` on push to `main`.
-- Supabase Production `zznoshzcyxmtwfbznjyr`. Supabase Staging `tovkcakucyagvbzvlnks`, which hibernates when idle. Its first query can time out, so retry before you call it down.
+- Supabase Production `zznoshzcyxmtwfbznjyr`. Supabase Staging `tovkcakucyagvbzvlnks`, which hibernates when idle. If SQL times out, wake it with a public API request (for example `rpc/get_public_setup_status` with the publishable key), then retry. It is not at schema parity with Production (Code Map, section 4).
 - Vercel `pharmflow-test` builds Staging previews only. A Staging branch must be listed in `vite.config.js` (`stagingPreview`) or its Vercel build fails by design.
 
 ## Owner workflow (approved 6 December 2026)

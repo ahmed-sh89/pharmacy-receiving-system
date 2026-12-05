@@ -12,7 +12,7 @@ Legend: **[V]** verified in this onboarding from source or live read-only querie
 - Workers, loaded with `new Worker`: `js/excel-parser-worker.js` (supplier and order XLSX), `js/item-transfer-worker.js` with `js/item-transfer-parser.js`, and `js/global-items-export-worker.js`.
 - Vendored parser: `js/vendor/sheetjs-0.20.3/xlsx.full.min.js` (SEC-001). jsPDF and qrcodejs load from cdnjs with SRI hashes.
 - Cache busting uses a `?v=` tag per script in `index.html`. Bump the tag of every script you change.
-- `js/supabase.js` holds the Production project URL. Staging previews swap configuration at build time in `vite.config.js` (see section 12).
+- `js/supabase.js` holds the Production project URL. Staging previews swap configuration at build time in `vite.config.js` (see section 5).
 
 ## 2. Feature ownership
 
@@ -48,11 +48,16 @@ Legend: **[V]** verified in this onboarding from source or live read-only querie
 
 Production lists 95 applied migrations. `supabase/migrations/` holds 56 files. Several Production migrations live only in `proposals/staging/` or in release documents, not in `supabase/migrations/`: `item_movement_module`, `batch_legacy_movement_items`, `receiving_history_transfers_release`, `sec007_production_trusted_session_gate_20261028` and `owner_export_global_items_v2_before_statement`. Older history is in root `PHASE*.sql`. Before any database work, compare against `list_migrations` on the live project. Never trust the folder alone.
 
-## 4. Staging (`tovkcakucyagvbzvlnks`) [V, partial]
+## 4. Staging (`tovkcakucyagvbzvlnks`) [V 6 Dec 2026]
 
-- The connector reaches the project. Edge Functions list correctly: the same four as Production (older versions) plus a test-only `pharmflow-sec004-isolated-acceptance-20261028`.
-- **The database is hibernated** (Supabase health: "currently hibernated and will wake on next supported request"). SQL and migration listing timed out three times on 6 December, so schema parity with Production was **not verified**.
-- Separation is verified: different project ref and URL from Production, and Staging builds inject Staging configuration through `vite.config.js`.
+- Hibernates when idle. On 6 December it was woken without a restore or plan change by a public API request, after which SQL worked. Postgres 17.11, newer than Production's 17.6.
+- Separate from Production: different project ref and URL. Staging configuration is injected only for listed Vercel preview branches.
+- Security posture matches Production's pattern: all 43 public tables have RLS, 21 policies, none `USING (true)`, `anon` has no table grants, every `SECURITY DEFINER` function pins `search_path`. `anon` can EXECUTE 16 public functions (Production: 29).
+- Edge Functions: the same four as Production, at older versions (code-sign-in v3, password-admin v8, password-admin-settings-rc v3, expiry-photo-cleanup v1), plus the test-only `pharmflow-sec004-isolated-acceptance-20261028`.
+- **Not at parity with Production.** Its migration history has different names and versions (Staging-specific compatibility migrations). Its latest migration is `20261116213819_item_movement_module`, and it **lacks `guard_active_order_close`** (Production, 22 November).
+- 18 RPCs referenced by loaded scripts are missing in Staging (Production lacks 7 of them). The 11 that matter: `close_pharmflow_active_order_v1` (Active Order close guard), `list_pharmflow_handheld_receiving_history_v1`, `cancel_pharmflow_expiry_capture_v1`, `correct_pharmacy_expiry_current_state_v1`, `delete_unused_pharmflow_global_item_v1`, `remove_pharmflow_settings_identifier_v1`, `learn_pharmflow_identifier_v2`, `update_my_pharmacy_name`, `create_pharmacy_member_invite`, `bootstrap_system_owner` and the Global Master import RPCs (`begin_`, `append_`, `commit_global_master_gtin_import*`).
+- 16 Production tables are absent in Staging. They are mostly legacy GTIN, session and lifecycle tables (`pharmacy_learned_gtin*`, `pharmacy_master_gtin_*_v2`, `pharmflow_global_gtin_import*`, `pharmflow_gtin_lifecycle_v3`, `sessions`, `session_items`, `transactions`, ...).
+- Consequence: Staging tests of Active Order close, Handheld history, Expiry cancel/correction and Settings identifier removal need the missing objects applied to Staging first. Doing so requires approval, and no Production data is copied.
 
 ## 5. Deployment [V]
 
@@ -65,7 +70,7 @@ Production lists 95 applied migrations. `supabase/migrations/` holds 56 files. S
 
 - `npm test` runs `node --test tests/*.test.cjs` (about 210 files). Browser runners (`*.browser.cjs`) use Playwright. Database tests use `@electric-sql/pglite` or `pg`.
 - Run focused files: `node --test tests/<area>-*.test.cjs`. A full run is reserved for releases.
-- Known test defect: 4 Duty tests in `tests/duty-exchange.test.cjs` and `tests/duty-ux-corrections.test.cjs` depend on the real current date and fail from December 2026 onward. They pass with the clock pinned to 20 November 2026 (see the checkpoint).
+- Known test defect: 4 Duty tests in `tests/duty-exchange.test.cjs` and `tests/duty-ux-corrections.test.cjs` depend on the real current date and fail from December 2026 onward. They pass with the clock pinned to 20 November 2026 (see the checkpoint). This does not establish a runtime Duty defect, but Duty operational correctness is still subject to verification.
 - `tests/duty-release-isolation.test.cjs` pins git blob hashes of protected files, including `PHARMFLOW_CURRENT_CHECKPOINT.md` and `PHARMFLOW_CHANGELOG.md`, through per-release JSON manifests in `docs/`. Any release that edits a pinned file must add or update its manifest (for example `docs/claude-onboarding-docs-release.json`).
 
 ## 7. Cross-module regression hotspots
