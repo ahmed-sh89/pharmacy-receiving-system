@@ -15,7 +15,8 @@ const movementSpeed=JSON.parse(fs.readFileSync('docs/receiving/item-movement-spe
 const activeOrderClose=JSON.parse(fs.readFileSync('docs/receiving/active-order-close-production-hotfix.json','utf8'));
 const orderExcelReader=JSON.parse(fs.readFileSync('docs/receiving/order-excel-reader-production-hotfix.json','utf8'));
 const expiryDesktopSave=JSON.parse(fs.readFileSync('docs/expiry-desktop-save-production-hotfix.json','utf8'));
-const currentProductionChanges={...orderExcelReader.changes,...expiryDesktopSave.changes};
+const onboardingDocs=JSON.parse(fs.readFileSync('docs/claude-onboarding-docs-release.json','utf8'));
+const currentProductionChanges={...orderExcelReader.changes,...expiryDesktopSave.changes,...onboardingDocs.changes};
 const historical=JSON.parse(fs.readFileSync('docs/duty/RELEASE_MANIFEST.json','utf8'));
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const blobHash=bytes=>crypto.createHash('sha1').update(Buffer.from(`blob ${bytes.length}\0`)).update(bytes).digest('hex');
@@ -146,7 +147,7 @@ test('Manage Orders Excel reader hotfix matches its reviewed files',()=>{
  ]);
  git('merge-base','--is-ancestor',orderExcelReader.production_base,'HEAD');
  for(const [file, expected] of Object.entries(orderExcelReader.changes)){
-  assert.equal(blobHash(fs.readFileSync(file)),expiryDesktopSave.changes[file] ?? expected,file);
+  assert.equal(blobHash(fs.readFileSync(file)),onboardingDocs.changes[file] ?? expiryDesktopSave.changes[file] ?? expected,file);
  }
 });
 
@@ -157,6 +158,14 @@ test('Desktop Expiry save hotfix matches its reviewed files',()=>{
  ]);
  git('merge-base','--is-ancestor',expiryDesktopSave.production_base,'HEAD');
  for(const [file, expected] of Object.entries(expiryDesktopSave.changes)){
+  assert.equal(blobHash(fs.readFileSync(file)),onboardingDocs.changes[file] ?? expected,file);
+ }
+});
+
+test('Claude onboarding documentation release changes only its declared documentation files',()=>{
+ assert.deepEqual(Object.keys(onboardingDocs.changes).sort(),['PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md']);
+ git('merge-base','--is-ancestor',onboardingDocs.production_base,'HEAD');
+ for(const [file, expected] of Object.entries(onboardingDocs.changes)){
   assert.equal(blobHash(fs.readFileSync(file)),expected,file);
  }
 });

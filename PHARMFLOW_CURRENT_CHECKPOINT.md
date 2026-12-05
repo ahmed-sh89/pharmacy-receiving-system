@@ -16,7 +16,7 @@ Read-only verification plus documentation only. No application code, database, d
 | ID | Item | Status |
 |---|---|---|
 | EXPIRY-SAVE-20261204 | Desktop Expiry save recovery released (PR #79) | **PENDING OWNER TEST**: retry the retained desktop capture with the same pharmacy account and confirm it is counted exactly once. Not yet operationally verified. |
-| DUTY-TEST-FLAKY | `duty-exchange` and Duty schedule/month tests fail intermittently in "Duty readiness checks" (failed on PRs #77, #78, #79 first runs, passed on re-run for #77 and #78). Async activity after test end (`Cannot read properties of null (reading 'closest')`). | **OPEN, test reliability**. Not a required check. No Production Duty defect is established. Needs a focused investigation. |
+| DUTY-TEST-DATE | 4 Duty tests (`duty-exchange.test.cjs`: 2, `duty-ux-corrections.test.cjs`: 2, the November→December month and empty-month cases) fail on `main` because they depend on the real current date. They pass with the clock pinned to 20 November 2026 and fail from December 2026 onward. Earlier passes after a re-run in November fit this cause. | **OPEN, test defect, not a Production Duty defect**. "Duty readiness checks" is not a required check. Fix: pin the test clock (test-only change, needs approval). |
 | SEC-005 | CSP, frame and host headers on GitHub Pages | OPEN / PARTIAL (carried) |
 | SEC-006 | Leaked-password protection | **OPEN, verified disabled** by the Supabase advisor on 6 December |
 | SEC-009 | Least privilege: `anon` can EXECUTE 29 public functions (24 `SECURITY DEFINER`); internal authorization rejects anonymous callers in the bodies sampled | **OPEN, verified present** |

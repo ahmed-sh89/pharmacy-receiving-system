@@ -10,7 +10,7 @@ Read-only. No application tests were run, and no data was written.
 | Production RPC compatibility (183 referenced names) | PASS with 7 legacy names missing (allowlist-only or fail-closed) |
 | Staging Supabase SQL and migrations | **NOT VERIFIED**: database hibernated, timeouts |
 | Vercel access | PASS: project `pharmflow-test` readable; last READY preview 16 November |
-| Duty readiness CI | **FLAKY**: intermittent failures on PRs #77, #78, #79 |
+| Duty readiness CI | **FAIL on `main`, date-dependent**: 4 Duty tests pass with the clock pinned to 20 November 2026 and fail in December. Test defect, not a runtime defect |
 | Expiry save recovery (PR #79) exactly-once retry | **PENDING OWNER TEST** |
 
 ## Duty KPI / Today polish — READY FOR USER TEST — 9 November 2026
