@@ -1,6 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const prefix=fs.readFileSync('tests/duty-polish.test.cjs','utf8').split("for(const label of")[0];
-const {app,editorFixture,monthData,tick}=new Function('require',prefix+';return {app,editorFixture,monthData,tick};')(require);
+const {DutyFixedDate}=require('./fixtures/duty-fixed-clock.cjs');
+// The shared fixture prefix reads the global Date; scope the fixed clock to this file only.
+const {app,editorFixture,monthData,tick}=new Function('require','Date',prefix+';return {app,editorFixture,monthData,tick};')(require,DutyFixedDate);
 function cell(f,code,date){return (f.host||f.root).querySelector(`[data-s-code="${code}"][data-s-date="${date}"]`);}
 test('unchanged authoritative response after route reactivation retains a ready interactive Schedule',async()=>{
  editorFixture();const f=app();f.events['route:changed']({routeName:'duty'});const d=monthData(f.M);f.requests[0].resolve(d);await tick();

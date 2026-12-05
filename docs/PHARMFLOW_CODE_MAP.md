@@ -70,7 +70,7 @@ Production lists 95 applied migrations. `supabase/migrations/` holds 56 files. S
 
 - `npm test` runs `node --test tests/*.test.cjs` (about 210 files). Browser runners (`*.browser.cjs`) use Playwright. Database tests use `@electric-sql/pglite` or `pg`.
 - Run focused files: `node --test tests/<area>-*.test.cjs`. A full run is reserved for releases.
-- Known test defect: 4 Duty tests in `tests/duty-exchange.test.cjs` and `tests/duty-ux-corrections.test.cjs` depend on the real current date and fail from December 2026 onward. They pass with the clock pinned to 20 November 2026 (see the checkpoint). This does not establish a runtime Duty defect, but Duty operational correctness is still subject to verification.
+- Duty UI fixtures that depend on the calendar month use `tests/fixtures/duty-fixed-clock.cjs` (deterministic clock from 15 November 2026). Use it for any new test that relies on today's month.
 - `tests/duty-release-isolation.test.cjs` pins git blob hashes of protected files, including `PHARMFLOW_CURRENT_CHECKPOINT.md` and `PHARMFLOW_CHANGELOG.md`, through per-release JSON manifests in `docs/`. Any release that edits a pinned file must add or update its manifest (for example `docs/claude-onboarding-docs-release.json`).
 
 ## 7. Cross-module regression hotspots

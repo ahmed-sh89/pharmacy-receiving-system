@@ -1,3 +1,7 @@
+## 6 December 2026 — Deterministic Duty test clock (test-only)
+
+Four Duty tests failed from December 2026 because their fixtures used the real date. They now use a fixed, advancing test clock. No application change.
+
 ## 6 December 2026 — Engineering documentation (no runtime change)
 
 Added `CLAUDE.md` and `docs/PHARMFLOW_CODE_MAP.md`. Recorded the verified environment state, known issues and the owner workflow in the checkpoint, Decision Register, Master Spec and Test Matrix. No application, database or deployment changes.
