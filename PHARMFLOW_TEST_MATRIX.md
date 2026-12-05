@@ -1,3 +1,18 @@
+## Claude onboarding verification — 6 December 2026
+
+Read-only. No application tests were run, and no data was written.
+
+| Check | Result |
+|---|---|
+| GitHub access, `main` SHA | PASS: `13a0719`, ruleset active |
+| Pages deploy for `13a0719` | PASS (Actions, 4 December) |
+| Production Supabase health, migrations, RLS, Edge Functions | PASS: healthy, 95 migrations, all public tables have RLS, 4 functions active |
+| Production RPC compatibility (183 referenced names) | PASS with 7 legacy names missing (allowlist-only or fail-closed) |
+| Staging Supabase SQL and migrations | **NOT VERIFIED**: database hibernated, timeouts |
+| Vercel access | PASS: project `pharmflow-test` readable; last READY preview 16 November |
+| Duty readiness CI | **FLAKY**: intermittent failures on PRs #77, #78, #79 |
+| Expiry save recovery (PR #79) exactly-once retry | **PENDING OWNER TEST** |
+
 ## Duty KPI / Today polish — READY FOR USER TEST — 9 November 2026
 
 PR #53 only, branch fix/duty-exchange-staging-20261109-v2. Verified start d97d60417f53659d34782953a67c48c3b2a542db; Production main c68a940fecd9d40b57b625769e9a4654991b6010 unchanged. Existing USER VERIFIED acceptance retained.

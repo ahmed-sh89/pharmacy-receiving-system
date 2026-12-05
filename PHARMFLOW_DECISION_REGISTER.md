@@ -34,3 +34,11 @@ Purple reserved primarily for active Enterprise tab; neutral/blue scan/search/ac
 3. Normalize category fallback only when it exactly validates as an approved main Group. Preserve subordinate category fields.
 4. Preserve `PFTEST002` and `PFTEST003` unresolved. The Product Owner confirmed National Day Gift Card `9999982` was intentionally deleted through Settings; it is absent and excluded from classification. Do not restore, reclassify, or investigate its deletion further unless a new material integrity issue appears.
 5. Gate B code may be prepared locally. Production SQL and app release each require separate explicit approval.
+
+
+## 2026-12-06 — Claude engineering ownership and owner workflow
+
+1. Claude is the permanent engineering owner. `CLAUDE.md` is the concise operating file, and `docs/PHARMFLOW_CODE_MAP.md` is the investigation index.
+2. Command levels: Discussion (no changes); Investigation (read-only); «موافق staging» (implement, test, deploy to Staging, return the Preview URL); «موافق production» / «نفذ على production مباشرة» (implement, test and release through the protected PR workflow without manual Staging acceptance).
+3. Production database changes, destructive operations, Edge Function deploys and security or permission changes always need separate explicit approval.
+4. Branch protection and essential tests are never bypassed. Already-authorized steps are not re-requested. Interrupted releases are revalidated before resuming.

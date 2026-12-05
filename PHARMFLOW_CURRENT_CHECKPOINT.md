@@ -1,4 +1,37 @@
-# PharmFlow current checkpoint — 16 November 2026
+# PharmFlow current checkpoint — 6 December 2026
+
+## Claude engineering onboarding — 6 December 2026
+
+Read-only verification plus documentation only. No application code, database, deployment or branch changes.
+
+**Verified facts**
+- `main` = `13a07197a1e112cefa654d450334a8c6bac3561f` ("Fix desktop Expiry save recovery (#79)"). GitHub Pages deploy succeeded for this SHA on 4 December 2026.
+- Production Supabase `zznoshzcyxmtwfbznjyr` is `ACTIVE_HEALTHY`, Postgres 17.6.1.155. All 59 public tables have RLS. `anon` has no table grants. 95 migrations are applied, the latest `20261122191027_guard_active_order_close`. Four Edge Functions are active.
+- Staging Supabase `tovkcakucyagvbzvlnks` is reachable through its connector (Edge Functions listed), but its **database is hibernated**. SQL timed out repeatedly, so schema parity was **not verified**.
+- Environments are separate: different project refs and URLs. Production config is in `js/supabase.js`, and Staging config is injected only for listed Vercel preview branches (`vite.config.js`).
+- Vercel `pharmflow-test` only produces previews. Automatic Production deploy is disabled. Recent hotfix-branch previews show `ERROR` because the Vite guard blocks unlisted branches, which is intended. The last READY Staging preview was 16 November 2026.
+- 176 of the 183 RPC names referenced by loaded scripts exist in Production. The 7 missing names are legacy (see the Code Map, section 3).
+
+**Known issues and classification**
+| ID | Item | Status |
+|---|---|---|
+| EXPIRY-SAVE-20261204 | Desktop Expiry save recovery released (PR #79) | **PENDING OWNER TEST**: retry the retained desktop capture with the same pharmacy account and confirm it is counted exactly once. Not yet operationally verified. |
+| DUTY-TEST-FLAKY | `duty-exchange` and Duty schedule/month tests fail intermittently in "Duty readiness checks" (failed on PRs #77, #78, #79 first runs, passed on re-run for #77 and #78). Async activity after test end (`Cannot read properties of null (reading 'closest')`). | **OPEN, test reliability**. Not a required check. No Production Duty defect is established. Needs a focused investigation. |
+| SEC-005 | CSP, frame and host headers on GitHub Pages | OPEN / PARTIAL (carried) |
+| SEC-006 | Leaked-password protection | **OPEN, verified disabled** by the Supabase advisor on 6 December |
+| SEC-009 | Least privilege: `anon` can EXECUTE 29 public functions (24 `SECURITY DEFINER`); internal authorization rejects anonymous callers in the bodies sampled | **OPEN, verified present** |
+| SEC-012 | Movable Action and Edge dependency refs | OPEN / PARTIAL (carried) |
+| SEC-013 | Postgres minor maintenance (now 17.6.1.155) | OPEN. Current vendor patch level not checked. |
+| SEC-003 | `main` ruleset active (PR plus required security check). Required approvals 0, admin bypass via PR. | PARTIAL, improved since October |
+| STAGING-AVAIL | Staging database hibernated; parity unverified | OPEN. Wake it and verify before the next Staging release. |
+| MIGRATION-DRIFT | 5 or more Production migrations exist only in `proposals/` or release docs, not in `supabase/migrations/` | OPEN, documentation and process |
+| DOCS-OUTDATED | Many root README/PHASE/checkpoint files are historical. Canonical docs are listed in `CLAUDE.md`. | OPEN, cleanup only with approval |
+| BRANCHES-PRS | About 130 branches. Open PRs #8, #9, #10, #36, #39, #43, #46, #52, #66 are mostly superseded drafts. | OPEN, cleanup only with approval |
+
+
+---
+
+Earlier entries below (title previously "PharmFlow current checkpoint — 16 November 2026", with later hotfix entries added on top).
 
 ## Desktop Expiry save recovery — 4 December 2026
 
