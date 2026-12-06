@@ -10,6 +10,16 @@
 -- from supabase/migrations/20261122223000_guard_active_order_close.sql (same logic).
 BEGIN;
 
+-- Staging guard: aborts (and rolls back everything) unless this is the Staging
+-- project. The backup schema exists only in Staging (verified absent in Production).
+DO $$
+BEGIN
+  IF to_regnamespace('staging_sync_backup') IS NULL
+     OR to_regprocedure('public.close_pharmflow_active_order_v1(uuid,text,text,bigint,bigint,timestamptz,jsonb)') IS NOT NULL THEN
+    RAISE EXCEPTION 'ABORT: not PharmFlow Staging, or this script was already applied';
+  END IF;
+END $$;
+
 -- 1) Active Order close guard
 CREATE OR REPLACE FUNCTION public.close_pharmflow_active_order_v1(
     p_pharmacy_id uuid,
