@@ -1,3 +1,14 @@
+## Staging functional sync — USER VERIFIED — 6 December 2026
+
+| Check | Result |
+|---|---|
+| Staging RPC bodies, RLS and grants versus Production | PASS: changed RPCs hash-identical (body plus ACL); grants authenticated-only; anon refused (42501); no table without RLS |
+| Edge Functions | PASS: match Production |
+| Owner functional acceptance on the Staging preview | **ALL PASS** (owner, 6 December 2026) |
+| Production database and runtime | Unchanged (read-only queries only) |
+
+Documented legacy differences remain (legacy-table RPCs, photo-lifecycle triggers, column shapes, migration-history names). Details: Code Map section 4.
+
 ## Claude onboarding verification — 6 December 2026
 
 Read-only. No application tests were run, and no data was written.
@@ -8,7 +19,7 @@ Read-only. No application tests were run, and no data was written.
 | Pages deploy for `13a0719` | PASS (Actions, 4 December) |
 | Production Supabase health, migrations, RLS, Edge Functions | PASS: healthy, 95 migrations, all public tables have RLS, 4 functions active |
 | Production RPC compatibility (183 referenced names) | PASS with 7 legacy names missing (allowlist-only or fail-closed) |
-| Staging Supabase SQL and migrations | **AVAILABLE, NOT AT PARITY**: woken from hibernation; missing `guard_active_order_close` and 11 relevant RPCs |
+| Staging Supabase SQL and migrations | AVAILABLE, NOT AT PARITY at onboarding; resolved by the 6 December sync (see above) |
 | Vercel access | PASS: project `pharmflow-test` readable; last READY preview 16 November |
 | Duty readiness CI | **PASS locally after the test-only fix**: date-dependent fixtures now use a deterministic clock; 132/132, also with the clock simulated at March 2027 |
 | Expiry save recovery (PR #79) exactly-once retry | **PENDING OWNER TEST** |
