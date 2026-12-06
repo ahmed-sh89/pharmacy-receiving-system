@@ -5,7 +5,7 @@
 Read-only verification plus documentation only. No application code, database, deployment or branch changes.
 
 **Verified facts**
-- `main` = `13a07197a1e112cefa654d450334a8c6bac3561f` ("Fix desktop Expiry save recovery (#79)"). GitHub Pages deploy succeeded for this SHA on 4 December 2026.
+- `main` = `ab937bd` ("Tests: deterministic clock for date-dependent Duty tests (#81)"), after the onboarding docs release (#80). Always revalidate before use.
 - Production Supabase `zznoshzcyxmtwfbznjyr` is `ACTIVE_HEALTHY`, Postgres 17.6.1.155. All 59 public tables have RLS. `anon` has no table grants. 95 migrations are applied, the latest `20261122191027_guard_active_order_close`. Four Edge Functions are active.
 - Staging Supabase `tovkcakucyagvbzvlnks` was hibernated. A public API request woke it on 6 December without a restore or plan change. Postgres 17.11. RLS posture matches Production's pattern. **Schema is not at parity**: `guard_active_order_close` is missing and 18 code-referenced RPCs are missing (11 relevant, see Code Map section 4).
 - Environments are separate: different project refs and URLs. Production config is in `js/supabase.js`, and Staging config is injected only for listed Vercel preview branches (`vite.config.js`).
@@ -23,7 +23,7 @@ Read-only verification plus documentation only. No application code, database, d
 | SEC-012 | Movable Action and Edge dependency refs | OPEN / PARTIAL (carried) |
 | SEC-013 | Postgres minor maintenance (now 17.6.1.155) | OPEN. Current vendor patch level not checked. |
 | SEC-003 | `main` ruleset active (PR plus required security check). Required approvals 0, admin bypass via PR. | PARTIAL, improved since October |
-| STAGING-PARITY | Staging is available but behind Production: missing `guard_active_order_close`, 11 relevant RPCs and 16 mostly legacy tables | OPEN. Applying the missing migrations to Staging requires approval. No Production data is copied. |
+| STAGING-PARITY | Functional sync applied to Staging on 6 Dec 2026 (Code Map section 4). 7 objects remain: Active Order close guard, 2 identifier-removal RPCs, 3 return-type changes | PARTIAL. Remaining script in `proposals/staging/staging-sync-20261206-remaining.sql`; blocked by the Supabase MCP confirmation prompt not reaching the owner. Legacy-table RPCs intentionally not synced. |
 | MIGRATION-DRIFT | 5 or more Production migrations exist only in `proposals/` or release docs, not in `supabase/migrations/` | OPEN, documentation and process |
 | DOCS-OUTDATED | Many root README/PHASE/checkpoint files are historical. Canonical docs are listed in `CLAUDE.md`. | OPEN, cleanup only with approval |
 | BRANCHES-PRS | About 130 branches. Open PRs #8, #9, #10, #36, #39, #43, #46, #52, #66 are mostly superseded drafts. | OPEN, cleanup only with approval |
