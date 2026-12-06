@@ -23,7 +23,7 @@ Read-only verification plus documentation only. No application code, database, d
 | SEC-012 | Movable Action and Edge dependency refs | OPEN / PARTIAL (carried) |
 | SEC-013 | Postgres minor maintenance (now 17.6.1.155) | OPEN. Current vendor patch level not checked. |
 | SEC-003 | `main` ruleset active (PR plus required security check). Required approvals 0, admin bypass via PR. | PARTIAL, improved since October |
-| STAGING-PARITY | Functional sync applied to Staging on 6 Dec 2026 (Code Map section 4). 7 objects remain: Active Order close guard, 2 identifier-removal RPCs, 3 return-type changes | PARTIAL. Remaining script in `proposals/staging/staging-sync-20261206-remaining.sql`; blocked by the Supabase MCP confirmation prompt not reaching the owner. Legacy-table RPCs intentionally not synced. |
+| STAGING-PARITY | Functional sync of Staging completed on 6 Dec 2026 (Code Map section 4), including the 7 objects the owner applied manually | DONE for functional RPC/RLS/grant parity. Legacy-table RPCs, photo-lifecycle triggers and migration-history names intentionally differ. Authenticated end-to-end Staging flows not yet exercised. |
 | MIGRATION-DRIFT | 5 or more Production migrations exist only in `proposals/` or release docs, not in `supabase/migrations/` | OPEN, documentation and process |
 | DOCS-OUTDATED | Many root README/PHASE/checkpoint files are historical. Canonical docs are listed in `CLAUDE.md`. | OPEN, cleanup only with approval |
 | BRANCHES-PRS | About 130 branches. Open PRs #8, #9, #10, #36, #39, #43, #46, #52, #66 are mostly superseded drafts. | OPEN, cleanup only with approval |
