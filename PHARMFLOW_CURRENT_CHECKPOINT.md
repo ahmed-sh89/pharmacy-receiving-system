@@ -7,9 +7,9 @@ Read-only verification plus documentation only. No application code, database, d
 **Verified facts**
 - `main` = `ab937bd` ("Tests: deterministic clock for date-dependent Duty tests (#81)"), after the onboarding docs release (#80). Always revalidate before use.
 - Production Supabase `zznoshzcyxmtwfbznjyr` is `ACTIVE_HEALTHY`, Postgres 17.6.1.155. All 59 public tables have RLS. `anon` has no table grants. 95 migrations are applied, the latest `20261122191027_guard_active_order_close`. Four Edge Functions are active.
-- Staging Supabase `tovkcakucyagvbzvlnks` was hibernated. A public API request woke it on 6 December without a restore or plan change. Postgres 17.11. RLS posture matches Production's pattern. **Schema is not at parity**: `guard_active_order_close` is missing and 18 code-referenced RPCs are missing (11 relevant, see Code Map section 4).
+- Staging Supabase `tovkcakucyagvbzvlnks` (Postgres 17.11) hibernates when idle; wake it with a public API request. **Database functional compatibility with Production verified on 6 December 2026** after the owner-approved sync (RPC bodies, RLS policies and grants of all code-relevant objects; see Code Map section 4). **Authenticated end-to-end Staging testing is still pending.** Documented legacy differences remain (legacy-table RPCs, photo-lifecycle triggers, column shapes, migration-history names).
 - Environments are separate: different project refs and URLs. Production config is in `js/supabase.js`, and Staging config is injected only for listed Vercel preview branches (`vite.config.js`).
-- Vercel `pharmflow-test` only produces previews. Automatic Production deploy is disabled. Recent hotfix-branch previews show `ERROR` because the Vite guard blocks unlisted branches, which is intended. The last READY Staging preview was 16 November 2026.
+- Vercel `pharmflow-test` only produces previews. Automatic Production deploy is disabled. Recent hotfix-branch previews show `ERROR` because the Vite guard blocks unlisted branches, which is intended. The current Staging preview is `pharmflow-test-git-claude-staging-sync-20261206-fhyh2xtskz-3504.vercel.app` (READY 6 December 2026, `version.json` reports Staging).
 - 176 of the 183 RPC names referenced by loaded scripts exist in Production. The 7 missing names are legacy (see the Code Map, section 3).
 
 **Known issues and classification**
