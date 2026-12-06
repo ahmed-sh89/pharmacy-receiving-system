@@ -1,3 +1,7 @@
+## 6 December 2026 — Staging functional sync (Staging only, no Production change)
+
+Staging Supabase now matches Production for code-relevant RPCs, RLS policies, grants and Edge Functions. The owner accepted it on Staging (ALL PASS), so it is USER VERIFIED and DONE within the tested scope. Documented legacy differences remain intentionally, and open security items are unchanged. No application, Production database or deployment change.
+
 ## 6 December 2026 — Deterministic Duty test clock (test-only)
 
 Four Duty tests failed from December 2026 because their fixtures used the real date. They now use a fixed, advancing test clock. No application change.
