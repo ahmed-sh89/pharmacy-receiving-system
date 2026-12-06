@@ -1,4 +1,4 @@
-## Staging functional sync — USER VERIFIED — 6 December 2026
+## Staging functional sync — USER VERIFIED / DONE (tested scope) — 6 December 2026
 
 | Check | Result |
 |---|---|
