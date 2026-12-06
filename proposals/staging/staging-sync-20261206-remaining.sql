@@ -263,16 +263,43 @@ PERFORM pharmflow_auth_private.require_access(p_pharmacy_id,'DATA',true,'remove_
 end;
 $function$;
 
--- 4) Grants (match Production: authenticated only)
+-- 4) Grants: exactly Production's ACL {postgres=X, authenticated=X} (verified 6 Dec 2026).
+-- Covers the 7 functions above plus the 7 RPCs added earlier on Staging, which were
+-- granted service_role in excess of Production. Nothing is widened.
 DO $$
 DECLARE r regprocedure;
 BEGIN
  FOR r IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-   WHERE n.nspname='public' AND p.proname IN ('count_pharmflow_needs_review_v2','deactivate_pharmacy_expiry_worker','save_pharmacy_expiry_worker','close_pharmflow_active_order_v1','clear_pharmflow_active_order_manifest_v2')
+   WHERE n.nspname='public' AND p.proname IN (
+     'close_pharmflow_active_order_v1','clear_pharmflow_active_order_manifest_v2',
+     'count_pharmflow_needs_review_v2','deactivate_pharmacy_expiry_worker','save_pharmacy_expiry_worker',
+     'remove_pharmflow_global_identifier_v2','remove_pharmflow_pharmacy_identifier_v2',
+     'cancel_pharmflow_expiry_capture_v1','correct_pharmacy_expiry_current_state_v1',
+     'list_pharmflow_handheld_receiving_history_v1','remove_pharmflow_settings_identifier_v1',
+     'create_pharmflow_global_item_and_learn_v1','learn_pharmflow_identifier_v2','update_my_pharmacy_name')
  LOOP
-  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', r);
-  EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated, service_role', r);
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, service_role', r);
+  EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', r);
  END LOOP;
+END $$;
+
+-- 5) Verification: aborts and rolls back if any of the 14 ACLs differs from Production.
+DO $$
+DECLARE bad text;
+BEGIN
+ SELECT string_agg(p.oid::regprocedure::text, ', ') INTO bad
+   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE n.nspname='public' AND p.proname IN (
+     'close_pharmflow_active_order_v1','clear_pharmflow_active_order_manifest_v2',
+     'count_pharmflow_needs_review_v2','deactivate_pharmacy_expiry_worker','save_pharmacy_expiry_worker',
+     'remove_pharmflow_global_identifier_v2','remove_pharmflow_pharmacy_identifier_v2',
+     'cancel_pharmflow_expiry_capture_v1','correct_pharmacy_expiry_current_state_v1',
+     'list_pharmflow_handheld_receiving_history_v1','remove_pharmflow_settings_identifier_v1',
+     'create_pharmflow_global_item_and_learn_v1','learn_pharmflow_identifier_v2','update_my_pharmacy_name')
+    AND (has_function_privilege('anon', p.oid, 'EXECUTE')
+      OR has_function_privilege('service_role', p.oid, 'EXECUTE')
+      OR NOT has_function_privilege('authenticated', p.oid, 'EXECUTE'));
+ IF bad IS NOT NULL THEN RAISE EXCEPTION 'ACL mismatch: %', bad; END IF;
 END $$;
 
 COMMIT;
