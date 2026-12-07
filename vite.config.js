@@ -1,6 +1,29 @@
 import { defineConfig } from 'vite';
-import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+// PROTOTYPE BRANCH ONLY — never merged into main. The Vercel Preview of
+// prototype/pharmacy-transfers publishes only the static, isolated Pharmacy
+// Transfers prototype: no PharmFlow runtime, no Supabase configuration.
+const prototypeTransfers = process.env.PHARMFLOW_PROTOTYPE === 'pharmacy-transfers'
+  || (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'prototype/pharmacy-transfers');
+function prototypeIsolationGuard(){
+  return {
+    name:'prototype-isolation-guard',
+    closeBundle(){
+      const out=resolve('dist');
+      const walk=(dir)=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(resolve(dir,e.name)):[resolve(dir,e.name)]);
+      for(const file of walk(out)){
+        if(!/\.(html|js|css|json)$/.test(file)) continue;
+        const text=readFileSync(file,'utf8');
+        if(/supabase\.(co|in)|zznoshzcyxmtwfbznjyr|tovkcakucyagvbzvlnks|sb_publishable_/i.test(text)) throw new Error('Prototype artifact references a live backend: '+file);
+      }
+      writeFileSync(resolve(out,'version.json'),JSON.stringify({
+        sha:process.env.VERCEL_GIT_COMMIT_SHA||'local-prototype',environment:'prototype-pharmacy-transfers',backend:'none'
+      }));
+    }
+  };
+}
 
 function classicScriptPreloads(){
   return [
@@ -136,7 +159,13 @@ function productionAuthorizationRelease(){
   };
 }
 
-export default defineConfig({
+export default prototypeTransfers ? defineConfig({
+  root: resolve('prototypes/pharmacy-transfers'),
+  base: '/',
+  publicDir: 'public',
+  build: { outDir: resolve('dist'), emptyOutDir: true },
+  plugins: [prototypeIsolationGuard()]
+}) : defineConfig({
   // Production GitHub Pages keeps the repository path. Vercel Test uses root.
   base: isVercelBuild ? '/' : '/pharmacy-receiving-system/',
   plugins:[...classicScriptPreloads(),productionAuthorizationRelease(),copyLegacyRuntime(),copyStagingScanDiagnostic(),startupStagingConfiguration()]
