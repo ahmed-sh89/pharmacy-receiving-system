@@ -45,7 +45,7 @@
   /* ---------- side navigation (counters for actionable work only) ---------- */
   function sidenav() {
     const s = S(), v = view();
-    const item = (key, icon, label, count, tone) => `<button type="button" class="navItem ${v === key ? 'on' : ''}" data-act="nav" data-key="${key}" id="nav-${key}">${I(icon)}<span class="grow">${label}</span>${count ? `<span class="navCount t-${tone || 'blue'}" data-count="nav-${key}">${count}</span>` : ''}</button>`;
+    const item = (key, icon, label, count, tone) => `<button type="button" class="navItem ${v === key ? 'on' : ''}" data-act="nav" data-key="${key}" id="nav-${key}">${I(icon)}<span class="grow navLab">${K.arOf(label) ? `<span class="navAr" dir="rtl" lang="ar">${K.arOf(label)}</span><small class="navEn">${label}</small>` : label}</span>${count ? `<span class="navCount t-${tone || 'blue'}" data-count="nav-${key}">${count}</span>` : ''}</button>`;
     let html;
     if (isSup()) {
       html = `<h5>Supervisor</h5>${item('overview', 'grid', 'Overview')}${item('transfers', 'list', 'Transfers')}${item('pharmacies', 'building', 'Pharmacies')}${item('bulk', 'layers', 'Bulk Transfer')}${item('data', 'db', 'Data Management', PFT.isStale(s, X.now()) ? '!' : '', 'red')}`;
@@ -63,11 +63,12 @@
     const s = S();
     let title, body, actions;
     if (ui.modal === 'welcome') {
-      return `<div class="modalScrim${fresh('modal')}"><div class="modal welcome${fresh('modal2-welcome')}" role="dialog" aria-label="Welcome"><div class="wHead"><img src="assets/pharmflow-mark.svg" alt=""><div><h3>PharmFlow · Pharmacy Transfers</h3><span class="faint">Interactive prototype · fictional data</span></div></div>
-        ${K.ar('هذا نموذج تجريبي لنظام تحويل الأصناف بين الصيدليات. كل البيانات وهمية، ولا يتصل بأي نظام حقيقي، ويمكنك التجربة بحرية.', 'block wText')}
-        <div class="wChoices"><button type="button" class="wChoice ph" data-act="welcomeGo" data-key="pharmacy" id="welcomePharmacy">${I('building')}<b>Pharmacy Screen</b>${K.ar('ابحث عن صنف، اطلب تحويلاً، وافق على الطلبات الواردة وأكّد الاستلام.', 'block')}</button>
-          <button type="button" class="wChoice sv" data-act="welcomeGo" data-key="supervisor" id="welcomeSupervisor">${I('shield')}<b>Supervisor Screen</b>${K.ar('تابع كل التحويلات، الإجراءات الإدارية، التحويل الجماعي وسياسة التحويل.', 'block')}</button></div>
-        ${K.ar('للتنقل بين الشاشتين استخدم زر Pharmacy / Supervisor أعلى الصفحة. داخل شاشة الصيدلية يمكنك اختيار أي صيدلية من القائمة.', 'block hint')}</div></div>`;
+      return `<div class="modalScrim${fresh('modal')}"><div class="modal welcome${fresh('modal2-welcome')}" role="dialog" aria-label="Welcome"><div class="wHead"><img src="assets/pharmflow-mark.svg" alt=""><div><h3 class="ar">تحويل الأصناف بين الصيدليات</h3><span class="faint">PharmFlow · نموذج تجريبي ببيانات وهمية</span></div></div>
+        ${K.ar('رحلة الصنف في 4 خطوات:', 'block wText b')}
+        <ol class="journey big wJourney" dir="rtl" lang="ar"><li class="js-done"><span class="jDot">1</span><span class="jLab">${K.ar('صيدلية تطلب الصنف')}</span></li><li class="js-done"><span class="jDot">2</span><span class="jLab">${K.ar('الصيدلية المحوِّلة توافق أو ترفض')}</span></li><li class="js-done"><span class="jDot">3</span><span class="jLab">${K.ar('تحويل برقم TO')}</span></li><li class="js-done"><span class="jDot">4</span><span class="jLab">${K.ar('تأكيد الاستلام')}</span></li></ol>
+        <div class="wChoices"><button type="button" class="wChoice ph" data-act="welcomeGo" data-key="pharmacy" id="welcomePharmacy">${I('building')}<b class="ar">شاشة الصيدلية</b>${K.ar('ابحث عن صنف واطلبه، رد على الطلبات الواردة، وأكّد الاستلام.', 'block')}</button>
+          <button type="button" class="wChoice sv" data-act="welcomeGo" data-key="supervisor" id="welcomeSupervisor">${I('shield')}<b class="ar">شاشة المشرف</b>${K.ar('تابع كل تحويلات المنطقة ومسار كل طلب، ووجّه تحويلات جماعية.', 'block')}</button></div>
+        ${K.ar('يمكنك التبديل بين الشاشتين من الزر أعلى الصفحة في أي وقت.', 'block hint')}</div></div>`;
     }
     if (ui.modal === 'reset') {
       title = 'Reset demo data?';
@@ -101,9 +102,12 @@
     seen.prev = seen.now; seen.now = new Set();
     // Mobile: tables become stacked cards; each cell carries its column label.
     document.querySelectorAll('table.tbl').forEach(t => {
-      const heads = [...t.querySelectorAll(':scope > thead th')].map(th => th.textContent.trim());
-      if (!heads.length) return;
-      t.querySelectorAll(':scope > tbody > tr').forEach(tr => { let i = 0; [...tr.children].forEach(td => { const span = td.colSpan || 1; if (span === 1 && heads[i]) td.setAttribute('data-label', heads[i]); i += span; }); });
+      const ths = [...t.querySelectorAll(':scope > thead th')];
+      if (!ths.length) return;
+      const heads = ths.map(th => th.textContent.trim()), ars = heads.map(h => K.arOf(h.replace(/\(\d+ d\)/, '(60 d)')));
+      // Arabic header first, English code-name below (exports read the data model, not the DOM).
+      ths.forEach((th, i) => { if (ars[i]) { th.innerHTML = `<span class="thAr" dir="rtl" lang="ar">${ars[i]}</span><small class="thEn">${th.innerHTML}</small>`; } });
+      t.querySelectorAll(':scope > tbody > tr').forEach(tr => { let i = 0; [...tr.children].forEach(td => { const span = td.colSpan || 1; if (span === 1 && heads[i]) { td.setAttribute('data-label', heads[i]); if (ars[i]) td.setAttribute('data-ar', ars[i]); } i += span; }); });
     });
     const db2 = document.querySelector('.drawerBody'); if (db2) db2.scrollTop = dScroll;
     const m2 = document.getElementById('main'); if (m2) m2.scrollTop = mScroll;

@@ -47,7 +47,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   /* ---------- Find Stock ---------- */
   await search('1078456');
   const head = await page.locator('.findTbl thead').innerText();
-  assert.deepEqual(head.split(/\t|\n/).map(s => s.trim()).filter(Boolean), ['PHARMACY', 'STOCK', 'SALES (60 D)', 'SUGGESTED QTY', 'REQUESTED QTY', 'ADD']);
+  assert.deepEqual(head.split(/\t|\n/).map(s => s.trim()).filter(s => s && !/[\u0600-\u06FF]/.test(s)), ['PHARMACY', 'STOCK', 'SALES (60 D)', 'SUGGESTED QTY', 'REQUESTED QTY', 'ADD']);
   const kp = await page.locator('.kpis .kLabel').allInnerTexts();
   assert.deepEqual(kp, ['Your Stock', 'Your Sales (60 d)', 'Available Pharmacies']);
   assert.equal(await page.locator('text=/Reserved|Movement|Action Required/').count(), 0);
@@ -125,7 +125,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await page.waitForSelector('.drawer');
   assert.match(await page.innerText('.drawerHead h2'), new RegExp(panReq.id));
   ok(11, 'supplier gets an Arabic notification; clicking it opens the related request');
-  assert.deepEqual((await page.locator('.workspace .tbl.ws thead th').allInnerTexts()).map(s => s.trim()), ['ITEM CODE', 'ITEM NAME', 'STOCK', 'REQUESTED', 'TRANSFER QTY', 'DIFFERENCE', 'REASON']);
+  assert.deepEqual((await page.locator('.workspace .tbl.ws thead th').allInnerTexts()).map(s => s.split('\n').map(x => x.trim()).filter(x => x && !/[\u0600-\u06FF]/.test(x))[0]), ['ITEM CODE', 'ITEM NAME', 'STOCK', 'REQUESTED', 'TRANSFER QTY', 'DIFFERENCE', 'REASON']);
   const tq = page.locator('.workspace [data-act-input="decQty"]').first();
   assert.equal(await tq.inputValue(), '1', 'Transfer Qty defaults to requested');
   assert.match(await page.locator('.workspace .diff').first().getAttribute('class'), /zero/);
@@ -162,7 +162,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   ok(14, 'deferred quantity sent later under a second TO (split shipment); supplier task Completed');
   await click('[data-act="pickup"]');
   assert.match(await lastToast(), /استلام السائق/);
-  assert.ok((await page.locator('.drawer .chip').allInnerTexts()).includes('Picked Up by Driver'));
+  assert.ok(await page.locator('.drawer .chip[data-en="Picked Up by Driver"]').count() >= 1);
   ok(15, 'optional driver tracking: Mark as Picked Up records time/operator and notifies in Arabic');
   await shot('04-split-tos-driver');
   await closeDrawer();
@@ -182,7 +182,22 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   /* ---------- requester: receiving per TO ---------- */
   await as('A500');
   await nav('outgoing');
-  assert.ok(await page.locator('text=Confirm Transfer Received').count() >= 1);
+  assert.ok(await page.locator('text=Confirm Received').count() >= 1);
+  // Outgoing layout: nothing clipped, Arabic companions present (owner feedback 07 Dec).
+  const clip = await page.evaluate(() => {
+    const bad = [];
+    document.querySelectorAll('.outTbl').forEach(t => { const g = t.closest('.group').getBoundingClientRect(); if (t.scrollWidth > t.parentElement.clientWidth + 1) bad.push('table overflow');
+      t.querySelectorAll('.btn, .chip').forEach(e => { const r = e.getBoundingClientRect(); if (r.right > g.right - 2 || e.scrollWidth > e.clientWidth + 1) bad.push(e.textContent.trim()); }); });
+    return bad;
+  });
+  assert.deepEqual(clip, [], 'outgoing buttons/chips not clipped');
+  assert.ok(await page.locator('.pageHead .arTitle:text-is("التحويلات الصادرة")').count() === 1, 'Arabic page title');
+  assert.ok(await page.locator('.pageHead .arHint').count() === 1, 'one-line Arabic hint');
+  assert.ok(await page.locator('#nav-incoming .navAr:text-is("التحويلات الواردة")').count() === 1, 'Arabic nav label');
+  assert.ok(await page.locator('.outTbl th .thAr:text-is("الحالة")').count() >= 1, 'Arabic table header');
+  assert.ok(await page.locator('.outTbl .chip.arChip').count() >= 1, 'Arabic status chips');
+  assert.ok(await page.locator('.outTbl .journey').count() >= 1 && await page.locator('.outTbl .journey .js-cur').count() >= 1, 'journey stepper with current step');
+  assert.ok(await page.locator('.btnTx > span:text-is("تأكيد الاستلام")').count() >= 1, 'Arabic action button');
   await openReq('TR-000124', 'receive');
   const sh1 = await S(() => PFT.app.S().shipments.find(s => s.to === 'TO-000570001'));
   const recInput = page.locator(`[data-bind="rec|${sh1.id}|${sh1.lines[0].lineId}"]`);
@@ -329,7 +344,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await page.uncheck('[data-act-change="simFail"]');
   await click('[data-act="dataUpd"][data-m="SYNC"]');
   assert.match(await lastToast(), /تم تحديث البيانات/);
-  assert.equal(await page.locator('.chip:text-is("Failed")').count(), 1);
+  assert.equal(await page.locator('.chip[data-en="Failed"]').count(), 1);
   ok(27, 'Data Management: simulated update failure keeps last snapshot; success logged in Update History');
   await shot('13-data-management');
   await as('A100');

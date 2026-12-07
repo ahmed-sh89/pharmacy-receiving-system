@@ -29,6 +29,14 @@ This document belongs to the prototype only. It does not change PharmFlow checkp
 - First-run welcome hint (Arabic) explains the prototype and offers "Pharmacy Screen" or "Supervisor Screen"; it can be reopened from the ⓘ button.
 - Phones (≤760px, checked at 390×844): navigation becomes a ☰ slide-in menu, tables become labelled cards, request details open full-screen, the Mini Cart becomes a bottom cart bar (count + units, safe-area aware) that opens a bottom sheet, KPIs show two per row, filters stack. No horizontal overflow on any of the 10 screens. The 1366×768 desktop layout is unchanged.
 
+## 3b. Arabic-first labels, transfer journey and Outgoing layout (owner feedback, 7 Dec 2026)
+- Arabic is now the primary label for navigation, page titles, KPIs, table headers, status chips and main buttons; a small English name stays beneath for reference. The layout stays LTR; codes, TR/TO/BT numbers, item codes and digits stay LTR. No language switcher.
+- Every screen has a one-line Arabic hint (`K.HINT`) explaining what to do there.
+- Journey stepper on each transfer (Incoming, Outgoing, details drawer): الطلب ← الموافقة (أو مرفوض / ملغي) ← التحويل برقم TO ← الاستلام, with the current step highlighted. Derived only from existing selectors (no new state).
+- Outgoing: clear gaps between pharmacy groups, a coloured group header with the pharmacy code badge, separated transfer rows, no double teal stripe, fixed and aligned columns across groups, the Status and Receiving columns merged into the journey, and a two-line «تأكيد الاستلام» button that is never clipped.
+- Welcome modal is shorter, in Arabic, and shows the 4-step journey.
+- Checked with no clipping or overflow at 1280×720, 1366×768, 1422×800 and 1600×900 (≈ 100%, 90%, 80% zoom), and on mobile 390×844.
+
 ## 4. Pharmacy workflow
 **Find Stock.** The search field is the dominant element (code, barcode or name). Compact KPIs: Your Stock, Your Sales, Available Pharmacies. Table: Pharmacy · Stock · Sales (period) · Suggested Qty · Requested Qty · Add. Movement, reserved, badges, bars and Action Required cards were removed. Missing sales shows a warning and no recommendation; Add is disabled when Suggested is 0.
 
@@ -95,7 +103,7 @@ Separate Stock Data and Sales Data cards (last update, snapshot/period, records,
 
 ## 13. Test results (7 December 2026)
 - `node --test prototypes/pharmacy-transfers/tests/domain.test.cjs` → **23/23 pass** (seed coherence, search, policy formula, missing sales, strict cumulative Suggested, idempotent per-supplier submit, policy revalidation, TO rule, combined approval, split TOs, closure, optional pickup, receiving and discrepancy, admin actions and permissions, instruction decline, review and internal audit, bulk validation and creation, fulfillment rate, data updates without double deduction, history/export selector, atomic store and namespaced reset, isolation scan).
-- `node prototypes/pharmacy-transfers/tests/e2e.cjs <url>` → **31/31 pass**: points 1–30 at 1366×768 plus point 31 on mobile 390×844 (welcome hint, ☰ menu, switch, card tables, full-screen details, cart sheet, no overflow on 10 screens). Desktop flow (one consolidated flow across pharmacy, supplier and supervisor accounts; no horizontal overflow on all 10 screens; all requests same-origin; no blocked requests; no console errors).
+- `node prototypes/pharmacy-transfers/tests/e2e.cjs <url>` → **31/31 pass**: points 1–30 at 1366×768 (point 18 also asserts no clipped Outgoing buttons/chips, Arabic labels and the journey stepper) plus point 31 on mobile 390×844 (welcome hint, ☰ menu, switch, card tables, full-screen details, cart sheet, no overflow on 10 screens). Desktop flow (one consolidated flow across pharmacy, supplier and supervisor accounts; no horizontal overflow on all 10 screens; all requests same-origin; no blocked requests; no console errors).
 - Main PharmFlow build (`npx vite build`) unchanged; `tests/security-source-hardening.test.cjs` and `tests/startup-staging-build.test.cjs` pass.
 
 ## 14. Next action

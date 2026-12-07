@@ -14,7 +14,7 @@
     if (!req) return '';
     const row = PFT.requestRow(s, req), t = row.totals, a = me();
     const isSupplier = a.pharmacyId === req.toId, isReq = a.pharmacyId === req.fromId, sup = a.role === 'supervisor';
-    const metric = (l, v, tone) => `<div class="m t-${tone}"><span>${l}</span><b>${v}</b></div>`;
+    const metric = (l, v, tone) => `<div class="m t-${tone}" title="${l}"><span${K.arOf(l) ? ' class="ar"' : ''}>${K.arOf(l) || l}</span><b>${v}</b></div>`;
     const decided = !!req.respondedAt;
     const parts = [];
     if (req.cancelled) parts.push(`<div class="note gray">${I('x')}${K.ar(`ألغت الصيدلية الطالبة هذا الطلب في ${K.fmtDT(req.cancelled.at)}: ${PFT.reasonLabel(PFT.CANCEL_REASONS, req.cancelled.reason)}${req.cancelled.note ? ' — ' + req.cancelled.note : ''}`)}</div>`);
@@ -28,8 +28,8 @@
     parts.push(timeline(req, sup));
     const pending = !decided && !req.cancelled;
     return `<div class="scrim${fresh('scrim')}" data-act="closeDrawer"></div><aside class="drawer${fresh('drawer-' + req.id)}" role="dialog" aria-label="Request ${req.id}">
-      <div class="drawerHead"><div class="row gap"><h2 class="mono"><bdi dir="ltr">${req.id}</bdi></h2>${K.copyBtn(req.id)}${K.chip(row.status)}${row.partial ? '<span class="chip c-amber soft">Partial</span>' : ''}${K.bulkTag(req)}${K.adminChip(row.admin)}<span class="grow"></span><button type="button" class="iconBtn" data-act="closeDrawer" aria-label="Close">${I('x')}</button></div>
-        <div class="route"><span class="faint">From</span>${K.pharm(row.to, true)}${I('arrow', 'routeArrow')}<span class="faint">To</span>${K.pharm(row.from, true)}<span class="grow"></span><span class="faint">Requested ${K.fmtDT(req.createdAt)}</span></div></div>
+      <div class="drawerHead"><div class="row gap"><h2 class="mono"><bdi dir="ltr">${req.id}</bdi></h2>${K.copyBtn(req.id)}${K.chip(row.status)}${row.partial ? K.chip('Partial', 'amber') : ''}${K.bulkTag(req)}${K.adminChip(row.admin)}<span class="grow"></span><button type="button" class="iconBtn" data-act="closeDrawer" aria-label="Close">${I('x')}</button></div>
+        <div class="route"><span class="faint">From</span>${K.pharm(row.to, true)}${I('arrow', 'routeArrow')}<span class="faint">To</span>${K.pharm(row.from, true)}<span class="grow"></span><span class="faint">Requested ${K.fmtDT(req.createdAt)}</span></div>${K.journey(row, true)}</div>
       <div class="drawerBody">
         <div class="metrics">${metric('Requested', t.requested, 'navy')}${metric('Approved', decided ? t.approved : '—', 'green')}${metric('Transferred', t.shipped, 'purple')}${metric('Received', t.received, 'teal')}${metric('Rejected', decided ? t.rejected : '—', 'red')}${metric('Remaining', pending ? '—' : t.remaining, 'amber')}</div>
         ${row.supplier === 'Completed' && row.receiving !== 'Received' ? `<div class="note blue">${I('info')}${K.ar('أكملت الصيدلية المحوِّلة مهمتها بتسجيل رقم TO. الاستلام الفعلي يُتابع بشكل منفصل.')}</div>` : ''}

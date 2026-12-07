@@ -96,18 +96,18 @@
   const get = (obj, path) => path.split('|').reduce((o, k) => (o == null ? undefined : o[k]), obj);
   const set = (obj, path, v) => { const ks = path.split('|'); let o = obj; ks.slice(0, -1).forEach(k => { o = o[k] = o[k] || {}; }); o[ks[ks.length - 1]] = v; };
 
-  const pageHead = (title, sub, right) => `<div class="pageHead"><div class="grow"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right || ''}</div>`;
+  const pageHead = (title, sub, right) => `<div class="pageHead"><div class="grow"><h1>${K.arOf(title) ? `<span class="arTitle" dir="rtl" lang="ar">${K.arOf(title)}</span><small class="enTitle">${title}</small>` : title}</h1>${K.HINT[title] ? `<p class="arHint" dir="rtl" lang="ar">${I('info')}${K.ar(K.HINT[title])}</p>` : sub ? `<p>${sub}</p>` : ''}</div>${right || ''}</div>`;
   const btn = (label, act, opts) => {
     opts = opts || {};
     const attrs = Object.keys(opts.data || {}).map(k => ` data-${k}="${esc(opts.data[k])}"`).join('');
-    return `<button type="button" class="btn ${opts.cls || ''}" data-act="${act}"${attrs}${opts.disabled ? ' disabled' : ''}${opts.title ? ` title="${esc(opts.title)}"` : ''}${opts.id ? ` id="${opts.id}"` : ''}>${opts.icon ? I(opts.icon) : ''}${opts.html || esc(label)}</button>`;
+    return `<button type="button" class="btn ${opts.cls || ''}" data-act="${act}"${attrs}${opts.disabled ? ' disabled' : ''}${opts.title || K.BTN[label] ? ` title="${esc(opts.title || label)}"` : ''}${opts.id ? ` id="${opts.id}"` : ''}>${opts.icon ? I(opts.icon) : ''}${opts.html || (K.BTN[label] ? `<span dir="rtl" lang="ar" class="btnAr">${K.BTN[label]}</span>` : esc(label))}</button>`;
   };
   const addBtn = (label, act, opts) => btn(label, act, Object.assign({ icon: 'plus' }, opts, { cls: 'add ' + ((opts && opts.cls) || '') }));
   const trashBtn = (act, data, label) => `<button type="button" class="trash" data-act="${act}" ${Object.keys(data).map(k => `data-${k}="${esc(data[k])}"`).join(' ')} title="${esc(label || 'Remove')}" aria-label="${esc(label || 'Remove')}">${I('trash')}</button>`;
   const seg = (bind, options, val) => `<div class="seg" role="group">${options.map(([v, l]) => `<button type="button" class="${String(val) === String(v) ? 'on' : ''}" data-act="setVal" data-path="${bind}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
-  const pharmOptions = (val, ph, exclude) => `<option value="">${esc(ph || 'All pharmacies')}</option>` + PFT.regionPharmacies(S(), me().regionId).filter(p => p.id !== exclude)
+  const pharmOptions = (val, ph, exclude) => `<option value="">${esc(ph || 'كل الصيدليات')}</option>` + PFT.regionPharmacies(S(), me().regionId).filter(p => p.id !== exclude)
     .map(p => `<option value="${p.id}" ${p.id === val ? 'selected' : ''}>${esc(p.code)} · ${esc(p.name)}</option>`).join('');
-  const statusOptions = (val, list) => `<option value="">All statuses</option>` + (list || PFT.STATUSES).map(s => `<option ${s === val ? 'selected' : ''}>${esc(s)}</option>`).join('');
+  const statusOptions = (val, list) => `<option value="">كل الحالات</option>` + (list || PFT.STATUSES).map(s => `<option value="${esc(s)}" ${s === val ? 'selected' : ''}>${esc(K.arOf(s) || s)}</option>`).join('');
   const empty = (title, body, icon) => `<div class="empty">${I(icon || 'info')}<strong>${esc(title)}</strong>${body ? `<span>${body}</span>` : ''}</div>`;
   const rowsOf = () => PFT.visibleRequests(S(), ui.account).map(r => PFT.requestRow(S(), r));
 

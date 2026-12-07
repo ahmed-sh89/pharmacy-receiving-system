@@ -64,16 +64,94 @@
   K.accent = (p) => ACC[Math.max(0, ['100', '200', '300', '400', '500', '600', '700', '800', '900', '950'].indexOf(p.code)) % ACC.length];
   K.pharm = (p, withName) => p ? `<span class="pharm" title="${esc(p.code + ' · ' + p.name)}"><span class="pcode">${esc(p.code)}</span>${withName ? `<span class="pname">${esc(p.name)}</span>` : ''}</span>` : '—';
 
+
+  /** Arabic companions for the English UI (English stays the primary LTR label; Arabic is a small RTL subtitle). */
+  K.AR = {
+    // navigation + page titles
+    'Find Stock': 'البحث عن الأصناف', 'Transfer Cart': 'سلة التحويل', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
+    'Transfer History': 'سجل التحويلات', 'Overview': 'نظرة عامة', 'Transfers': 'التحويلات', 'Pharmacies': 'الصيدليات', 'Bulk Transfer': 'التحويل الجماعي',
+    'Data Management': 'إدارة البيانات', 'New Bulk Transfer': 'تحويل جماعي جديد', 'Review Bulk Transfer': 'مراجعة التحويل الجماعي',
+    // KPIs
+    'To Receive': 'بانتظار تأكيد الاستلام', 'Action Required': 'مطلوب إجراء', 'All Requests': 'كل الطلبات', 'Total Requests': 'إجمالي الطلبات', 'Total': 'الإجمالي',
+    'Active Pharmacies': 'الصيدليات النشطة', 'Available Pharmacies': 'صيدليات متاحة', 'Fulfillment Rate': 'نسبة التلبية', 'Rejected / Partial': 'مرفوض / جزئي',
+    'Requests Sent': 'طلبات مرسلة', 'Requests Received': 'طلبات واردة', 'Requests': 'الطلبات', 'Rows': 'الصفوف', 'Total Units': 'إجمالي الوحدات',
+    'Unique Items': 'عدد الأصناف', 'Your Stock': 'رصيدك', 'Your Sales (60 d)': 'مبيعاتك (60 يوم)', 'Pending': 'قيد الانتظار',
+    // statuses (request + receiving + driver)
+    'Pending Transfer': 'بانتظار التحويل', 'Awaiting Delivery': 'بانتظار الاستلام', 'Completed': 'مكتمل', 'Rejected': 'مرفوض', 'Cancelled': 'ملغي',
+    'Not Transferred': 'لم يُحوَّل', 'Partially Received': 'استلام جزئي', 'Received': 'تم الاستلام', 'Received · Difference': 'استلام بفرق', 'Partial': 'جزئي', 'Pickup not recorded': 'لم يُسجَّل المندوب',
+    'Waiting for Driver': 'بانتظار المندوب', 'Picked Up by Driver': 'استلمه المندوب', 'Failed': 'فشل', 'Valid': 'صحيح',
+    // table headers
+    'Request': 'الطلب', 'Requested': 'المطلوب', 'Transferred': 'المحوَّل', 'TO Number': 'رقم TO', 'Status': 'الحالة', 'Receiving': 'الاستلام', 'Actions': 'الإجراءات',
+    'Date': 'التاريخ', 'From': 'من', 'To': 'إلى', 'Direction': 'الاتجاه', 'Pharmacy': 'الصيدلية', 'Requesting Pharmacy': 'الصيدلية الطالبة', 'Item': 'الصنف',
+    'Item Code': 'كود الصنف', 'Item Name': 'اسم الصنف', 'Items': 'الأصناف', 'Stock': 'الرصيد', 'Source Stock': 'رصيد المصدر', 'Sales': 'المبيعات', 'Qty': 'الكمية',
+    'Requested Qty': 'الكمية المطلوبة', 'Transfer Qty': 'كمية التحويل', 'Transferred Qty': 'الكمية المحوَّلة', 'Difference': 'الفرق', 'Reason': 'السبب',
+    'Rejection Reason': 'سبب الرفض', 'Remaining': 'المتبقي', 'Suggested': 'المقترح', 'Suggested Qty': 'الكمية المقترحة', 'Units': 'الوحدات',
+    'Requested Units': 'الوحدات المطلوبة', 'Fulfillment': 'التلبية', 'Time': 'الوقت', 'By': 'بواسطة', 'Method': 'الطريقة', 'Result': 'النتيجة', 'Details': 'التفاصيل',
+    'Batch': 'التشغيلة', 'Title': 'العنوان', 'Created': 'تاريخ الإنشاء', 'Approved': 'الاعتماد', 'Committed': 'التنفيذ', 'Open': 'فتح', 'Add': 'إضافة', 'Add Qty': 'كمية الإضافة',
+    'Remove': 'حذف', 'Delete': 'حذف', 'Update': 'تحديث', 'Transfer Now': 'حوّل الآن', 'Instruct Qty': 'الكمية الموجَّهة', 'Over Reason': 'سبب الزيادة',
+    'Operational Progress': 'التقدم التشغيلي', 'Outstanding Receiving': 'استلام معلق', 'Pending Supplier Actions': 'إجراءات معلقة على المورّد',
+    'Sales (60 d)': 'المبيعات (60 يوم)', 'Retained (now → new)': 'المحتفظ به (الآن ← الجديد)', 'Suggested (now → new)': 'المقترح (الآن ← الجديد)',
+    // key actions
+    'Incoming': 'وارد', 'Outgoing': 'صادر', 'Confirm Transfer Received': 'تأكيد استلام التحويل', 'View Details': 'عرض التفاصيل'
+  };
+
+  /** Arabic button labels (English kept as tooltip). */
+  K.BTN = { 'Cancel': 'إلغاء', 'Save Policy': 'حفظ السياسة', 'Open Details': 'فتح التفاصيل', 'Clear Cart': 'تفريغ السلة', 'Back to Edit': 'رجوع للتعديل', 'View all': 'عرض الكل',
+    'View Details': 'التفاصيل', 'Upload Stock': 'رفع الرصيد', 'Upload Sales': 'رفع المبيعات', 'Upload Combined File': 'رفع ملف موحد', 'Sync Now': 'مزامنة الآن',
+    'Submit Bulk Transfer': 'إرسال التحويل الجماعي', 'Review Cart': 'مراجعة السلة', 'Review': 'مراجعة', 'Reset Demo': 'إعادة ضبط التجربة', 'Reject Request': 'رفض الطلب',
+    'Reject All': 'رفض الكل', 'Register TO': 'تسجيل رقم TO', 'Receive All Items': 'استلام كل الأصناف', 'Print': 'طباعة', 'New Bulk Transfer': 'تحويل جماعي جديد',
+    'Mark as Picked Up': 'تم الاستلام من المندوب', 'Keep': 'إبقاء', 'Find Stock': 'البحث عن الأصناف', 'Download Template': 'تحميل النموذج', 'Document Difference': 'توثيق الفرق',
+    'Continue Searching': 'متابعة البحث', 'Confirm Transfer Received': 'تأكيد الاستلام', 'Confirm Received': 'تأكيد الاستلام', 'Close Remaining…': 'إغلاق المتبقي…',
+    'Close Remaining': 'إغلاق المتبقي', 'Clear': 'مسح', 'Cancel Request…': 'إلغاء الطلب…', 'Cancel Request': 'إلغاء الطلب', 'Approve All': 'موافقة على الكل',
+    'Apply to all rows': 'تطبيق على كل الصفوف', 'All Pharmacies': 'كل الصيدليات', 'All Batches': 'كل الدفعات', 'Add Row': 'إضافة صف', 'Open': 'فتح', 'View': 'عرض',
+    'Send Request': 'إرسال الطلب', 'Submit Request': 'إرسال الطلب', 'Add to Cart': 'أضف للسلة', 'Add': 'إضافة' };
+  /** One-line Arabic hint per screen: what to do here. */
+  K.HINT = {
+    'Find Stock': 'ابحث بكود الصنف أو اسمه، اختر الصيدلية التي لديها رصيد، ثم أضف الكمية إلى سلة التحويل.',
+    'Transfer Cart': 'راجع الكميات المجمّعة لكل صيدلية، ثم أرسل الطلب. يصل الطلب فوراً للصيدلية المحوِّلة.',
+    'Incoming Transfers': 'طلبات من صيدليات أخرى تنتظر ردك: افتح الطلب، وافق أو ارفض، ثم سجّل رقم TO عند التحويل.',
+    'Outgoing Transfers': 'طلباتك المرسلة مجمّعة حسب الصيدلية المحوِّلة. تابع مسار كل طلب، وعند وصول الأصناف اضغط «تأكيد الاستلام».',
+    'Transfer History': 'كل التحويلات الواردة والصادرة مع إمكانية البحث والتصدير إلى Excel أو PDF.',
+    'Overview': 'ملخص التحويلات في المنطقة: الطلبات المتأخرة، المعلقة، ونسبة التلبية لكل صيدلية.',
+    'Transfers': 'سجل كل طلبات المنطقة. اضغط على أي طلب لرؤية تفاصيله ومساره، أو لإضافة إجراء إداري.',
+    'Pharmacies': 'أداء كل صيدلية: الطلبات المرسلة والواردة والمعلقة ونسبة التلبية.',
+    'Bulk Transfer': 'وجّه عدة تحويلات بين الصيدليات دفعة واحدة، إدخالاً يدوياً أو من ملف Excel.',
+    'New Bulk Transfer': 'أضف الصفوف (من، إلى، الصنف، الكمية) ثم راجع وأرسل.',
+    'Review Bulk Transfer': 'راجع الطلبات الناتجة قبل الإرسال النهائي.',
+    'Data Management': 'بيانات الرصيد والمبيعات التجريبية وسياسة التحويل المقترحة.'
+  };
+  K.bi = (en, cls) => { const a = K.arOf(en); return a ? `<span class="bi ${cls || ''}"><span class="biAr" dir="rtl" lang="ar">${esc(a)}</span><small class="biEn">${esc(en)}</small></span>` : esc(en); };
+
+  /** Journey of a request: الطلب ← الموافقة/الرفض ← التحويل برقم TO ← الاستلام (current step highlighted). */
+  K.journey = (row, big) => {
+    const t = row.totals, req = row.req, steps = [['الطلب', 'done'], ['الموافقة', ''], ['التحويل', ''], ['الاستلام', '']];
+    if (req.cancelled) steps[1] = ['ملغي', 'stop'];
+    else if (req.lines.some(l => l.decision === 'pending')) steps[1][1] = 'cur';
+    else if (t.approved === 0 || (t.shipped === 0 && t.remaining === 0)) steps[1] = ['مرفوض', 'stop'];
+    else {
+      steps[1][1] = 'done';
+      if (t.shipped === 0) steps[2][1] = 'cur';
+      else {
+        steps[2][1] = t.remaining > 0 ? 'part' : 'done';
+        steps[3][1] = row.receiving === 'Received' ? (t.remaining > 0 ? 'part' : 'done') : 'cur';
+      }
+    }
+    return `<ol class="journey ${big ? 'big' : ''}" dir="rtl" lang="ar" aria-label="مسار الطلب: الطلب، الموافقة، التحويل برقم TO، الاستلام">${steps.map(([l, st], i) => `<li class="js-${st || 'todo'}"><span class="jDot">${st === 'done' ? I('check') : st === 'stop' ? I('x') : i + 1}</span><span class="jLab">${K.ar(l)}</span></li>`).join('')}</ol>`;
+  };
+
+  K.arOf = (en) => K.AR[String(en).trim()] || '';
+  K.arSub = (en, cls) => { const a = K.arOf(en); return a ? `<small class="arSub ${cls || ''}" dir="rtl" lang="ar">${esc(a)}</small>` : ''; };
+
   /** Expiry-inspired KPI: thick side accent; accent, value and icon share one semantic tone. */
   K.kpi = ({ label, value, icon, tone, sub, act, key, on, count }) => `<button type="button" class="kpi t-${tone || 'navy'} ${on ? 'on' : ''}" ${act ? `data-act="${act}" data-key="${esc(key)}"` : 'tabindex="-1" data-static="1"'}>
-    <span class="kTop"><span class="kLabel">${esc(label)}</span><span class="kIcon">${I(icon || 'pulse')}</span></span>
+    <span class="kTop"><span class="kLab">${K.arOf(label) ? `<span class="kAr" dir="rtl" lang="ar">${esc(K.arOf(label))}</span>` : ""}<span class="kLabel">${esc(label)}</span></span><span class="kIcon">${I(icon || 'pulse')}</span></span>
     <b class="kVal" data-count="${esc(count || ('k-' + label))}">${value == null ? '—' : value}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
   K.kpis = (list, cls) => `<div class="kpis ${cls || ''}" style="--n:${list.length}">${list.map(K.kpi).join('')}</div>`;
 
   const ST = { 'Pending Transfer': 'amber', 'Awaiting Delivery': 'purple', 'Completed': 'green', 'Rejected': 'red', 'Cancelled': 'gray',
     'Not Transferred': 'gray', 'Partially Received': 'amber', 'Received': 'teal', 'Received · Difference': 'amber', '—': 'none',
     'Waiting for Driver': 'gray', 'Picked Up by Driver': 'purple', 'Pickup not recorded': 'none' };
-  K.chip = (s, tone) => s === '—' ? '<span class="faint">—</span>' : `<span class="chip c-${tone || ST[s] || 'gray'}">${esc(s)}</span>`;
+  K.chip = (s, tone) => { if (s === '—') return '<span class="faint">—</span>'; const a = K.arOf(s); return `<span class="chip c-${tone || ST[s] || 'gray'}${a ? ' arChip' : ''}" data-en="${esc(s)}" title="${esc(s)}"${a ? ' dir="rtl" lang="ar"' : ''}>${esc(a || s)}</span>`; };
   K.adminChip = (key) => key ? `<span class="chip c-${key === 'done' ? 'green' : 'amber'} ar" dir="rtl">${esc(PFT.ADMIN_STATE[key])}</span>` : '';
   K.bulkTag = (req) => req.bulkId ? `<span class="tag t-purple" title="Supervisor bulk transfer">${I('layers')}${esc(req.bulkId)}</span>` : '';
   K.STATUS_COLORS = { 'Pending Transfer': '#E0A21B', 'Awaiting Delivery': '#8B5CF6', 'Completed': '#1F9D68', 'Rejected': '#D64545', 'Cancelled': '#98A2B3' };

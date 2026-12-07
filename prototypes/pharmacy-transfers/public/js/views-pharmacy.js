@@ -135,9 +135,9 @@
       { label: 'All Requests', value: all.length, icon: 'inbox', tone: 'navy', act: 'incFilter', key: 'all', on: f === 'all', count: 'i-t' }
     ]);
     return `${pageHead('Incoming Transfers', 'Requests other pharmacies sent to you.')}${kpis}
-      <div class="card"><table class="tbl hover"><thead><tr><th>Request</th><th>Requesting Pharmacy</th><th class="num">Items</th><th class="num">Requested Units</th><th>Status</th><th class="num">Open</th></tr></thead><tbody>
+      <div class="card"><table class="tbl hover sepRows"><thead><tr><th>Request</th><th>Requesting Pharmacy</th><th class="num">Items</th><th class="num">Requested Units</th><th>Status</th><th class="num">Open</th></tr></thead><tbody>
       ${rows.length ? rows.map(r => `<tr class="${r.supplierAction ? 'actionRow' : ''}${fresh('inc-' + r.req.id)}" data-act="drawer" data-id="${r.req.id}"><td>${reqCell(r)}</td><td>${K.pharm(r.from, true)}</td><td class="num">${r.itemCount}</td><td class="num">${r.totals.requested}</td>
-        <td><div class="chips">${K.chip(r.supplier)}${r.supplier === 'Completed' ? K.chip(r.receiving) : ''}${K.adminChip(PFT.openAdminFor(s, r.req).length ? (PFT.adminSummary(s, r.req)) : null)}</div></td>
+        <td class="jTd">${K.journey(r)}<div class="chips">${K.chip(r.supplier)}${r.supplier === 'Completed' ? K.chip(r.receiving) : ''}${K.adminChip(PFT.openAdminFor(s, r.req).length ? (PFT.adminSummary(s, r.req)) : null)}</div></td>
         <td class="num">${btn(r.supplierAction ? 'Open' : 'View', 'drawer', { cls: 'sm ' + (r.supplierAction ? 'primary' : 'ghost'), data: { id: r.req.id } })}</td></tr>`).join('')
         : `<tr><td colspan="6">${empty('No requests in this view', '', 'inbox')}</td></tr>`}</tbody></table></div>`;
   };
@@ -155,14 +155,14 @@
     rows.forEach(r => { if (!groups.has(r.to.id)) groups.set(r.to.id, []); groups.get(r.to.id).push(r); });
     const body = [...groups.entries()].sort((a, b) => a[1][0].to.code.localeCompare(b[1][0].to.code)).map(([id, list]) => {
       const p = PFT.pharmacy(s, id);
-      return `<div class="group${fresh('og-' + id)}" style="--acc:${K.accent(p)}"><div class="groupHead static">${K.pharm(p, true)}<span class="faint">${list.length} request${list.length === 1 ? '' : 's'}</span></div>
-        <table class="tbl fixed"><colgroup><col style="width:16%"><col style="width:8%"><col style="width:9%"><col style="width:12%"><col style="width:14%"><col style="width:13%"><col style="width:12%"><col style="width:16%"></colgroup><thead><tr><th>Request</th><th class="num">Requested</th><th class="num">Transferred</th><th class="num">Rejected</th><th>TO Number</th><th>Status</th><th>Receiving</th><th class="num">Actions</th></tr></thead><tbody>
+      return `<div class="group${fresh('og-' + id)}" style="--acc:${K.accent(p)}"><div class="groupHead static"><span class="gCode">${K.pharm(p, true)}</span><span class="gAr" dir="rtl" lang="ar">${K.ar(`الصيدلية المحوِّلة · ${list.length === 1 ? 'طلب واحد' : list.length + ' طلبات'}`)}</span></div>
+        <table class="tbl sepRows outTbl"><colgroup><col style="width:14%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:15%"><col style="width:30%"><col style="width:16%"></colgroup><thead><tr><th>Request</th><th class="num">Requested</th><th class="num">Transferred</th><th class="num">Rejected</th><th>TO Number</th><th>Status</th><th class="num">Actions</th></tr></thead><tbody>
         ${list.map(r => {
           const reasons = [...new Set(r.req.lines.filter(l => l.reason || (l.close && l.close.reason)).map(l => PFT.reasonLabel(PFT.REASONS, l.reason || l.close.reason)))];
           return `<tr class="${r.receiveAction ? 'actionRow teal' : ''}"><td>${reqCell(r)}</td><td class="num">${r.totals.requested}</td><td class="num">${r.totals.shipped}${r.totals.remaining ? `<small class="faint block">+${r.totals.remaining} later</small>` : ''}</td>
             <td class="num">${r.req.respondedAt ? r.totals.rejected : '—'}${reasons.length ? `<small class="block reasonTxt">${K.ar(reasons.join('، '))}</small>` : ''}</td><td>${tosCell(r)}</td>
-            <td><div class="chips">${K.chip(r.status)}${r.partial ? '<span class="chip c-amber soft">Partial</span>' : ''}</div></td><td>${K.chip(r.receiving)}</td>
-            <td class="num"><div class="actCol">${btn('View Details', 'drawer', { cls: 'sm ghost', data: { id: r.req.id } })}${r.receiveAction ? btn('Confirm Transfer Received', 'drawer', { cls: 'sm receive', icon: 'box', data: { id: r.req.id, focus: 'receive' } }) : ''}</div></td></tr>`;
+            <td class="jTd">${K.journey(r)}<div class="chips">${K.chip(r.status)}${r.partial ? K.chip('Partial', 'amber') : ''}${r.receiving !== '—' && r.receiving !== r.status && r.receiving !== 'Not Transferred' ? K.chip(r.receiving) : ''}</div></td>
+            <td class="num actTd"><div class="actCol">${r.receiveAction ? btn('Confirm Transfer Received', 'drawer', { cls: 'sm receive two', icon: 'box', html: `<span class="btnTx"><span dir="rtl" lang="ar">تأكيد الاستلام</span><small>Confirm Received</small></span>`, title: 'Confirm Transfer Received · تأكيد استلام التحويل', data: { id: r.req.id, focus: 'receive' } }) : ''}${btn('View Details', 'drawer', { cls: 'sm ghost', data: { id: r.req.id } })}</div></td></tr>`;
         }).join('')}</tbody></table></div>`;
     }).join('');
     return `${pageHead('Outgoing Transfers', 'Requests you sent, grouped by supplying pharmacy.')}${kpis}${rows.length ? `<div class="groups">${body}</div>` : `<div class="card">${empty('No requests in this view', '', 'send')}</div>`}`;
@@ -197,7 +197,7 @@
     ${rows.length ? rows.map(r => {
       const open = !!ui.expanded['h-' + r.req.id];
       return `<tr data-act="toggle" data-key="h-${r.req.id}" class="${open ? 'openRow' : ''}"><td><span class="chev ${open ? 'open' : ''}">${I('chev')}</span></td><td>${reqCell(r)}</td>${withDirection ? `<td>${r.direction ? `<span class="dir ${r.direction === 'Incoming' ? 'in' : 'out'}">${r.direction}</span>` : '—'}</td>` : ''}
-        <td>${K.pharm(r.to)}</td><td>${K.pharm(r.from)}</td><td class="num">${r.totals.requested}</td><td class="num">${r.totals.shipped}</td><td>${X.tosCell(r)}</td><td><div class="chips">${K.chip(r.status)}${r.partial ? '<span class="chip c-amber soft">Partial</span>' : ''}</div></td><td>${K.chip(r.receiving)}</td></tr>
+        <td>${K.pharm(r.to)}</td><td>${K.pharm(r.from)}</td><td class="num">${r.totals.requested}</td><td class="num">${r.totals.shipped}</td><td>${X.tosCell(r)}</td><td><div class="chips">${K.chip(r.status)}${r.partial ? K.chip('Partial', 'amber') : ''}</div></td><td>${K.chip(r.receiving)}</td></tr>
         ${open ? `<tr class="detailRow"><td></td><td colspan="${withDirection ? 9 : 8}">${X.lineDetail(r)}<div class="row gap mt8">${btn('Open Details', 'drawer', { cls: 'sm ghost', icon: 'eye', data: { id: r.req.id } })}</div></td></tr>` : ''}`;
     }).join('') : `<tr><td colspan="10">${empty('No transfers match these filters', '', 'history')}</td></tr>`}</tbody></table>`;
   }
