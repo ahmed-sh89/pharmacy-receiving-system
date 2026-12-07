@@ -42,13 +42,14 @@
     const search = `<div class="searchBox"><span class="sIcon">${I('search')}</span><input id="q" class="bigSearch" data-act-input="search" value="${esc(ui.q)}" placeholder="Search by item code, barcode or name" autocomplete="off" aria-label="Search items">${ui.q ? `<button type="button" class="clearQ" data-act="clearQ" aria-label="Clear">${I('x')}</button>` : ''}
       ${showList ? `<div class="suggest">${matches.slice(0, 8).map(p => `<button type="button" data-act="pick" data-code="${p.code}"><bdi dir="ltr" class="mono">${p.code}</bdi><span>${esc(p.name)}</span></button>`).join('')}</div>` : ''}
       ${ui.q.trim() && !matches.length ? `<div class="suggest">${K.ar('لا توجد أصناف مطابقة.', 'pad')}</div>` : ''}</div>`;
-    return `<div class="findLayout ${ui.miniCart ? 'withCart' : 'cartClosed'}"><section class="findMain">${pageHead('Find Stock', '')}${search}${body}</section>${miniCart()}</div>`;
+    return `<div class="findLayout ${(X.isMobile() ? ui.mcMobile : ui.miniCart) ? 'withCart' : 'cartClosed'}"><section class="findMain">${pageHead('Find Stock', '')}${search}${body}</section>${miniCart()}</div>`;
   };
 
   function miniCart() {
     const s = S(), c = PFT.cartGroups(s, myPid());
-    if (!ui.miniCart) return `<aside class="miniCart closed"><button type="button" class="mcToggle" data-act="toggleMini" aria-label="Open cart" title="Open cart">${I('cart')}${c.lines ? `<span class="badge">${c.lines}</span>` : ''}</button></aside>`;
-    return `<aside class="miniCart" id="miniCart" aria-label="Mini cart"><div class="mcHead">${I('cart')}<h3>Transfer Cart</h3><span class="grow"></span><button type="button" class="iconBtn sm" data-act="toggleMini" aria-label="Collapse cart" title="Collapse">${I('panel')}</button></div>
+    const open = X.isMobile() ? ui.mcMobile : ui.miniCart;
+    if (!open) return `<aside class="miniCart closed"><button type="button" class="mcToggle" data-act="toggleMini" aria-label="Open cart" title="Open cart">${I('cart')}${c.lines ? `<span class="badge">${c.lines}</span>` : ''}</button></aside>`;
+    return `<aside class="miniCart" id="miniCart" aria-label="Mini cart"><div class="mcHead">${I('cart')}<h3>Transfer Cart</h3><span class="grow"></span><button type="button" class="iconBtn sm" data-act="toggleMini" aria-label="Collapse cart" title="Collapse">${I(X.isMobile() ? 'x' : 'panel')}</button></div>
       <div class="mcBody">${c.groups.length ? c.groups.map(g => `<div class="mcGroup" style="--acc:${K.accent(g.supplier)}"><div class="mcPh">${K.pharm(g.supplier, true)}</div>
         ${g.lines.map(l => `<div class="mcLine${fresh('mc-' + l.id)}"><span class="grow">${esc(l.product.name)}</span><b>${l.qty}</b>${trashBtn('rmLine', { id: l.id }, 'Remove ' + l.product.name)}</div>`).join('')}</div>`).join('')
         : `<div class="mcEmpty">${K.ar('السلة فارغة. أضف أصنافاً من نتائج البحث.')}</div>`}</div>
@@ -56,7 +57,7 @@
         ${btn('Review Cart', 'nav', { cls: 'primary block', icon: 'arrow', data: { key: 'cart' }, disabled: !c.lines })}</div></aside>`;
   }
 
-  A.toggleMini = () => { ui.miniCart = !ui.miniCart; X.persistUi(); };
+  A.toggleMini = () => { if (X.isMobile()) ui.mcMobile = !ui.mcMobile; else { ui.miniCart = !ui.miniCart; X.persistUi(); } };
   A.try = (el) => { ui.q = el.dataset.q; autoPick(); };
   A.pick = (el) => { ui.product = el.dataset.code; ui.q = el.dataset.code; };
   A.clearQ = () => { ui.q = ''; ui.product = null; };

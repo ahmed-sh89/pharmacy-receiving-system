@@ -23,6 +23,12 @@ This document belongs to the prototype only. It does not change PharmFlow checkp
 - Green plus (Add, Add Row) and red trash (remove line, group, bulk row) everywhere.
 - Target 1366×768 at 75–100%: compact tables, centred numeric columns, no clipped navigation, progressive disclosure (expandable rows, drawers, inline forms), 150–250 ms transitions, `prefers-reduced-motion` honoured.
 
+## 3a. Supervisor / Pharmacy split, direct links and mobile (owner request, 7 Dec 2026)
+- A prominent two-sided switch at the top: **Pharmacy (blue, الصيدليات)** and **Supervisor (navy, المشرف)**, plus a coloured screen bar under the header ("Pharmacy Screen · 100 — Pharmacy A" / "Supervisor Screen") with an Arabic description. The supervisor side uses navy accents in the navigation.
+- Inside the Pharmacy screen the account menu lists only pharmacies. Direct links: `#supervisor`, `#pharmacy` or `#pharmacy-300` open that screen straight away.
+- First-run welcome hint (Arabic) explains the prototype and offers "Pharmacy Screen" or "Supervisor Screen"; it can be reopened from the ⓘ button.
+- Phones (≤760px, checked at 390×844): navigation becomes a ☰ slide-in menu, tables become labelled cards, request details open full-screen, the Mini Cart becomes a floating button with a bottom sheet, KPIs show two per row, filters stack. No horizontal overflow on any of the 10 screens. The 1366×768 desktop layout is unchanged.
+
 ## 4. Pharmacy workflow
 **Find Stock.** The search field is the dominant element (code, barcode or name). Compact KPIs: Your Stock, Your Sales, Available Pharmacies. Table: Pharmacy · Stock · Sales (period) · Suggested Qty · Requested Qty · Add. Movement, reserved, badges, bars and Action Required cards were removed. Missing sales shows a warning and no recommendation; Add is disabled when Suggested is 0.
 
@@ -89,7 +95,7 @@ Separate Stock Data and Sales Data cards (last update, snapshot/period, records,
 
 ## 13. Test results (7 December 2026)
 - `node --test prototypes/pharmacy-transfers/tests/domain.test.cjs` → **23/23 pass** (seed coherence, search, policy formula, missing sales, strict cumulative Suggested, idempotent per-supplier submit, policy revalidation, TO rule, combined approval, split TOs, closure, optional pickup, receiving and discrepancy, admin actions and permissions, instruction decline, review and internal audit, bulk validation and creation, fulfillment rate, data updates without double deduction, history/export selector, atomic store and namespaced reset, isolation scan).
-- `node prototypes/pharmacy-transfers/tests/e2e.cjs <url>` → **30/30 pass** at 1366×768 (one consolidated flow across pharmacy, supplier and supervisor accounts; no horizontal overflow on all 10 screens; all requests same-origin; no blocked requests; no console errors).
+- `node prototypes/pharmacy-transfers/tests/e2e.cjs <url>` → **31/31 pass**: points 1–30 at 1366×768 plus point 31 on mobile 390×844 (welcome hint, ☰ menu, switch, card tables, full-screen details, cart sheet, no overflow on 10 screens). Desktop flow (one consolidated flow across pharmacy, supplier and supervisor accounts; no horizontal overflow on all 10 screens; all requests same-origin; no blocked requests; no console errors).
 - Main PharmFlow build (`npx vite build`) unchanged; `tests/security-source-hardening.test.cjs` and `tests/startup-staging-build.test.cjs` pass.
 
 ## 14. Next action

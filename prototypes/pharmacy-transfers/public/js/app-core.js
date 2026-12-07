@@ -11,12 +11,31 @@
   const saved = store.getUi();
   const ui = {
     account: saved.account && PFT.account(S(), saved.account) ? saved.account : 'A100',
+    lastPharmacy: saved.lastPharmacy && PFT.account(S(), saved.lastPharmacy) ? saved.lastPharmacy : 'A100',
+    welcomed: !!saved.welcomed, navOpen: false, mcMobile: false,
     views: saved.views || {}, sound: !!saved.sound, miniCart: saved.miniCart !== false,
     q: '', product: null, qty: {}, err: {}, expanded: {}, drawer: null, menu: null, modal: null, notifTab: 'all',
     forms: {}, dec: {}, more: {}, rec: {}, admin: {}, inc: {}, out: {}, hist: {}, sup: { period: '30' }, phDetail: null, phSearch: '',
     bulk: null, bulkView: null, policy: null, policyItem: '1078456', busy: false
   };
-  const persistUi = () => store.setUi({ account: ui.account, views: ui.views, sound: ui.sound, miniCart: ui.miniCart });
+  /* Direct links: #supervisor opens the Supervisor screen, #pharmacy (or #pharmacy-300) a Pharmacy screen. */
+  const fromHash = () => {
+    const h = String(root.location.hash || '').toLowerCase();
+    if (h === '#supervisor') return 'SUP';
+    const m = h.match(/^#pharmacy(?:-(\d+))?$/);
+    if (m) { const id = m[1] ? 'A' + m[1] : (ui.account !== 'SUP' ? ui.account : ui.lastPharmacy); return PFT.account(S(), id) ? id : 'A100'; }
+    return null;
+  };
+  const hashAcc = fromHash();
+  if (hashAcc) { ui.account = hashAcc; ui.welcomed = ui.welcomed || false; }
+  if (ui.account !== 'SUP') ui.lastPharmacy = ui.account;
+  const persistUi = () => {
+    if (ui.account !== 'SUP') ui.lastPharmacy = ui.account;
+    store.setUi({ account: ui.account, lastPharmacy: ui.lastPharmacy, welcomed: ui.welcomed, views: ui.views, sound: ui.sound, miniCart: ui.miniCart });
+    const want = ui.account === 'SUP' ? '#supervisor' : '#pharmacy-' + ui.account.slice(1);
+    if (root.location.hash !== want && root.history && root.history.replaceState) root.history.replaceState(null, '', want);
+  };
+  const isMobile = () => root.matchMedia('(max-width: 760px)').matches;
   const me = () => PFT.account(S(), ui.account);
   const myPid = () => me().pharmacyId;
   const isSup = () => me().role === 'supervisor';
@@ -94,6 +113,6 @@
 
   /** Action registry populated by each view module. */
   const A = {};
-  PFT.app = { store, S, now, ui, persistUi, me, myPid, isSup, view, setView, fresh, seen, toast, beep, act, fe, hasErr, get, set,
+  PFT.app = { store, S, now, ui, persistUi, fromHash, isMobile, me, myPid, isSup, view, setView, fresh, seen, toast, beep, act, fe, hasErr, get, set,
     pageHead, btn, addBtn, trashBtn, seg, pharmOptions, statusOptions, empty, rowsOf, A, V: {}, toastBox };
 })(window);

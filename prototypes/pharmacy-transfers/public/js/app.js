@@ -8,17 +8,26 @@
   /* ---------- top bar ---------- */
   const avatar = (acc) => acc.role === 'supervisor' ? `<span class="avatar" style="background:var(--navy)">SV</span>` : `<span class="avatar" style="background:${K.accent(PFT.pharmacy(S(), acc.pharmacyId))}">${esc(acc.pharmacyId.slice(1))}</span>`;
   function topbar() {
-    const a = me(), unread = PFT.unreadCount(S(), a.id);
+    const a = me(), unread = PFT.unreadCount(S(), a.id), sup = isSup();
+    const pharmAccounts = S().accounts.filter(x => x.role === 'pharmacy');
     return `<header class="topbar">
+      <button type="button" class="iconBtn burger" data-act="navToggle" aria-label="Menu">${I('list')}</button>
       <div class="brand"><img src="assets/pharmflow-mark.svg" alt=""><div><strong>PharmFlow</strong><span>Pharmacy Transfers</span></div></div>
-      <div class="protoPill" title="Interactive prototype. All pharmacies, items and quantities are fictional. No live system is connected."><b>PROTOTYPE V2</b><span>Fictional demo data</span></div>
+      <div class="protoPill" title="Interactive prototype. All pharmacies, items and quantities are fictional. No live system is connected."><b>PROTOTYPE</b><span>Fictional data</span></div>
+      <div class="modeSwitch" role="tablist" aria-label="Choose screen">
+        <button type="button" role="tab" class="ph ${sup ? '' : 'on'}" data-act="mode" data-key="pharmacy" id="modePharmacy" aria-selected="${!sup}">${I('building')}<span>Pharmacy<small class="ar" dir="rtl">الصيدليات</small></span></button>
+        <button type="button" role="tab" class="sv ${sup ? 'on' : ''}" data-act="mode" data-key="supervisor" id="modeSupervisor" aria-selected="${sup}">${I('shield')}<span>Supervisor<small class="ar" dir="rtl">المشرف</small></span></button>
+      </div>
       <div class="topSpacer"></div>
-      <div class="relative"><button type="button" class="acctBtn" data-act="menu" data-key="acct" aria-haspopup="true" aria-label="Switch demo account">${avatar(a)}<div class="grow"><small>Demo account</small><strong>${esc(a.label)}</strong></div>${I('swap')}</button>
-        ${ui.menu === 'acct' ? `<div class="menu acctMenu${fresh('menu-acct')}" role="menu"><h6>Switch demo account</h6>${S().accounts.map(acc => { const n = PFT.unreadCount(S(), acc.id);
-          return `<button type="button" class="menuItem ${acc.id === a.id ? 'on' : ''}" data-act="switch" data-id="${acc.id}" role="menuitem">${avatar(acc)}<div class="grow"><strong>${esc(acc.label)}</strong></div>${n ? `<span class="dotCount" title="Unread">${n}</span>` : ''}</button>`; }).join('')}</div>` : ''}</div>
-      <button type="button" class="iconBtn" data-act="sound" title="${ui.sound ? 'Sound on' : 'Sound off'}" aria-label="Notification sound ${ui.sound ? 'on' : 'off'}">${I(ui.sound ? 'sound' : 'mute')}</button>
+      ${sup ? '' : `<div class="relative"><button type="button" class="acctBtn" data-act="menu" data-key="acct" aria-haspopup="true" aria-label="Switch pharmacy">${avatar(a)}<div class="grow"><small>Pharmacy</small><strong>${esc(a.label)}</strong></div>${I('down')}</button>
+        ${ui.menu === 'acct' ? `<div class="menu acctMenu${fresh('menu-acct')}" role="menu"><h6>Switch pharmacy</h6>${pharmAccounts.map(acc => { const n = PFT.unreadCount(S(), acc.id);
+          return `<button type="button" class="menuItem ${acc.id === a.id ? 'on' : ''}" data-act="switch" data-id="${acc.id}" role="menuitem">${avatar(acc)}<div class="grow"><strong>${esc(acc.label)}</strong></div>${n ? `<span class="dotCount" title="Unread">${n}</span>` : ''}</button>`; }).join('')}</div>` : ''}</div>`}
+      <button type="button" class="iconBtn hideSm" data-act="sound" title="${ui.sound ? 'Sound on' : 'Sound off'}" aria-label="Notification sound ${ui.sound ? 'on' : 'off'}">${I(ui.sound ? 'sound' : 'mute')}</button>
       <div class="relative"><button type="button" class="iconBtn" data-act="menu" data-key="notif" id="bell" aria-label="Notifications (${unread} unread)">${I('bell')}${unread ? `<span class="badge${fresh('badge-' + a.id + '-' + unread)}">${unread}</span>` : ''}</button>${ui.menu === 'notif' ? notifPanel() : ''}</div>
-      <button type="button" class="iconBtn" data-act="modal" data-key="reset" title="Reset demo data" aria-label="Reset demo data">${I('reset')}</button></header>`;
+      <button type="button" class="iconBtn" data-act="modal" data-key="welcome" title="Help" aria-label="Help" id="helpBtn">${I('info')}</button>
+      <button type="button" class="iconBtn hideSm" data-act="modal" data-key="reset" title="Reset demo data" aria-label="Reset demo data">${I('reset')}</button></header>
+      <div class="modeBar ${sup ? 'sv' : 'ph'}">${sup ? `${I('shield')}<b>Supervisor Screen</b>${K.ar('شاشة المشرف — متابعة كل التحويلات في المنطقة والإجراءات الإدارية', 'modeAr')}`
+        : `${I('building')}<b>Pharmacy Screen · ${esc(a.label)}</b>${K.ar('شاشة الصيدلية — البحث عن الأصناف وطلب التحويل والاستلام', 'modeAr')}`}</div>`;
   }
 
   const N_ICON = { NEW_REQUEST: ['inbox', 'blue'], TRANSFERRED: ['truck', 'purple'], PARTIAL: ['truck', 'amber'], APPROVED_LATER: ['check', 'green'], REJECTED: ['x', 'red'],
@@ -45,7 +54,7 @@
       html = `<h5>Pharmacy Transfers</h5>${item('find', 'search', 'Find Stock')}${item('cart', 'cart', 'Transfer Cart', c.cart, 'blue')}${item('incoming', 'inbox', 'Incoming Transfers', c.incoming, 'amber')}${item('outgoing', 'send', 'Outgoing Transfers', c.outgoing, 'teal')}${item('history', 'history', 'Transfer History')}`;
     }
     const st = PFT.isStale(s, X.now());
-    return `<nav class="side" aria-label="Transfers navigation">${html}<div class="sideFoot"><strong>Central Demo Region</strong><span>Stock ${K.fmtShort(s.stockData.snapshotAt)}${st ? ' · <b class="negTxt">Stale</b>' : ''}</span><span>Sales: last ${s.salesData.period.days} days</span><span>Policy: ${s.policy.coverDays} d · min ${s.policy.minUnits}</span></div></nav>`;
+    return `${ui.navOpen ? '<div class="navScrim" data-act="navToggle"></div>' : ''}<nav class="side ${ui.navOpen ? 'open' : ''}" aria-label="Transfers navigation">${html}<div class="sideFoot"><strong>Central Demo Region</strong><span>Stock ${K.fmtShort(s.stockData.snapshotAt)}${st ? ' · <b class="negTxt">Stale</b>' : ''}</span><span>Sales: last ${s.salesData.period.days} days</span><span>Policy: ${s.policy.coverDays} d · min ${s.policy.minUnits}</span></div></nav>`;
   }
 
   /* ---------- modals ---------- */
@@ -53,6 +62,13 @@
     if (!ui.modal) return '';
     const s = S();
     let title, body, actions;
+    if (ui.modal === 'welcome') {
+      return `<div class="modalScrim${fresh('modal')}"><div class="modal welcome${fresh('modal2-welcome')}" role="dialog" aria-label="Welcome"><div class="wHead"><img src="assets/pharmflow-mark.svg" alt=""><div><h3>PharmFlow · Pharmacy Transfers</h3><span class="faint">Interactive prototype · fictional data</span></div></div>
+        ${K.ar('هذا نموذج تجريبي لنظام تحويل الأصناف بين الصيدليات. كل البيانات وهمية، ولا يتصل بأي نظام حقيقي، ويمكنك التجربة بحرية.', 'block wText')}
+        <div class="wChoices"><button type="button" class="wChoice ph" data-act="welcomeGo" data-key="pharmacy" id="welcomePharmacy">${I('building')}<b>Pharmacy Screen</b>${K.ar('ابحث عن صنف، اطلب تحويلاً، وافق على الطلبات الواردة وأكّد الاستلام.', 'block')}</button>
+          <button type="button" class="wChoice sv" data-act="welcomeGo" data-key="supervisor" id="welcomeSupervisor">${I('shield')}<b>Supervisor Screen</b>${K.ar('تابع كل التحويلات، الإجراءات الإدارية، التحويل الجماعي وسياسة التحويل.', 'block')}</button></div>
+        ${K.ar('للتنقل بين الشاشتين استخدم زر Pharmacy / Supervisor أعلى الصفحة. داخل شاشة الصيدلية يمكنك اختيار أي صيدلية من القائمة.', 'block hint')}</div></div>`;
+    }
     if (ui.modal === 'reset') {
       title = 'Reset demo data?';
       body = `${K.ar('سيتم استرجاع بيانات العرض التجريبية الأصلية لكل الحسابات وحذف كل ما تم في هذا المتصفح فقط.')}<p class="faint mt8">Only browser keys under <span class="mono">${esc(PFT.STORAGE_NAMESPACE)}</span> are removed.</p>`;
@@ -80,8 +96,15 @@
     const dScroll = db ? db.scrollTop : 0, mScroll = mainEl ? mainEl.scrollTop : 0, wScroll = root.scrollY;
     const v = view();
     const fn = V[v] || (isSup() ? V.overview : V.find);
+    document.body.className = (isSup() ? 'mode-sv' : 'mode-ph') + (document.body.classList.contains('printing') ? ' printing' : '');
     document.getElementById('app').innerHTML = `<div class="app">${topbar()}${sidenav()}<main class="main" id="main">${fn()}</main></div>${ui.drawer ? X.drawer() : ''}${modalView()}`;
     seen.prev = seen.now; seen.now = new Set();
+    // Mobile: tables become stacked cards; each cell carries its column label.
+    document.querySelectorAll('table.tbl').forEach(t => {
+      const heads = [...t.querySelectorAll(':scope > thead th')].map(th => th.textContent.trim());
+      if (!heads.length) return;
+      t.querySelectorAll(':scope > tbody > tr').forEach(tr => { let i = 0; [...tr.children].forEach(td => { const span = td.colSpan || 1; if (span === 1 && heads[i]) td.setAttribute('data-label', heads[i]); i += span; }); });
+    });
     const db2 = document.querySelector('.drawerBody'); if (db2) db2.scrollTop = dScroll;
     const m2 = document.getElementById('main'); if (m2) m2.scrollTop = mScroll;
     root.scrollTo(0, wScroll);
@@ -117,14 +140,19 @@
   document.addEventListener('pointerup', () => { setTimeout(() => { pointerDown = false; if (deferred) { deferred = false; scheduleRender(); } }, 0); }, true);
 
   /* ---------- shell actions ---------- */
+  function switchTo(id, quiet) {
+    if (id === ui.account && !quiet) { ui.menu = null; return; }
+    ui.account = id; ui.menu = null; ui.drawer = null; ui.q = ''; ui.product = null; ui.err = {}; ui.phDetail = null; ui.bulkView = null; ui.navOpen = false; ui.mcMobile = false; X.persistUi();
+    const n = PFT.unreadCount(S(), ui.account), latest = PFT.notificationsFor(S(), ui.account).find(x => !x.read);
+    if (n) toast(`${n} إشعار غير مقروء`, latest.title, 'bell'); else toast(isSup() ? 'شاشة المشرف' : `شاشة الصيدلية ${me().label}`, '', 'blue');
+  }
   Object.assign(A, {
     menu: (el) => { ui.menu = ui.menu === el.dataset.key ? null : el.dataset.key; },
-    switch: (el) => {
-      ui.account = el.dataset.id; ui.menu = null; ui.drawer = null; ui.q = ''; ui.product = null; ui.err = {}; ui.phDetail = null; ui.bulkView = null; X.persistUi();
-      const n = PFT.unreadCount(S(), ui.account), latest = PFT.notificationsFor(S(), ui.account).find(x => !x.read);
-      if (n) toast(`${n} إشعار غير مقروء`, latest.title, 'bell'); else toast(`تم التبديل إلى ${me().label}`, '', 'blue');
-    },
-    nav: (el) => { setView(el.dataset.key); ui.phDetail = null; ui.bulkView = null; ui.menu = null; },
+    switch: (el) => switchTo(el.dataset.id),
+    nav: (el) => { setView(el.dataset.key); ui.phDetail = null; ui.bulkView = null; ui.menu = null; ui.navOpen = false; ui.mcMobile = false; },
+    navToggle: () => { ui.navOpen = !ui.navOpen; },
+    mode: (el) => switchTo(el.dataset.key === 'supervisor' ? 'SUP' : ui.lastPharmacy),
+    welcomeGo: (el) => { ui.welcomed = true; ui.modal = null; switchTo(el.dataset.key === 'supervisor' ? 'SUP' : ui.lastPharmacy, true); },
     setVal: (el) => { set(ui, el.dataset.path, el.dataset.v); },
     toggle: (el, ev) => {
       if (ev.target.closest('button, input, select, a') && ev.target.closest('button, input, select, a') !== el) return false;
@@ -136,7 +164,7 @@
     formOpen: (el) => { ui.forms[el.dataset.key] = ui.forms[el.dataset.key] || {}; },
     formClose: (el) => { delete ui.forms[el.dataset.key]; },
     modal: (el) => { ui.modal = el.dataset.key; ui.menu = null; },
-    modalClose: () => { ui.modal = null; },
+    modalClose: () => { if (ui.modal === 'welcome') { ui.welcomed = true; X.persistUi(); } ui.modal = null; },
     modalBg: (el, ev) => { if (ev.target !== el) return false; ui.modal = null; },
     doReset: () => {
       store.reset(); Object.assign(ui, { modal: null, drawer: null, dec: {}, more: {}, rec: {}, admin: {}, forms: {}, err: {}, q: '', product: null, qty: {}, bulk: null, bulkView: null, phDetail: null, policy: null, account: 'A100', views: {}, inc: {}, out: {}, hist: {} });
@@ -226,7 +254,7 @@
   });
   document.addEventListener('keydown', (ev) => {
     const el = ev.target;
-    if (ev.key === 'Escape') { if (ui.modal) ui.modal = null; else if (ui.menu) ui.menu = null; else if (ui.drawer) ui.drawer = null; else return; render(); return; }
+    if (ev.key === 'Escape') { if (ui.modal === 'welcome') { ui.welcomed = true; X.persistUi(); ui.modal = null; } else if (ui.modal) ui.modal = null; else if (ui.navOpen) ui.navOpen = false; else if (ui.menu) ui.menu = null; else if (ui.drawer) ui.drawer = null; else return; render(); return; }
     if (ev.key !== 'Enter') return;
     if (el.id === 'q') {
       const m = PFT.searchProducts(S(), el.value), q = el.value.trim();
@@ -245,6 +273,11 @@
     render();
   });
 
+  let wasMobile = X.isMobile();
+  root.addEventListener('resize', () => later('rs', 120, () => { const m = X.isMobile(); if (m !== wasMobile) { wasMobile = m; ui.navOpen = false; render(); } }));
+  root.addEventListener('hashchange', () => { const id = X.fromHash(); if (id && id !== ui.account) { switchTo(id); render(); } });
   document.body.appendChild(X.toastBox);
+  if (!ui.welcomed) ui.modal = 'welcome';
+  X.persistUi();
   render();
 })(window);

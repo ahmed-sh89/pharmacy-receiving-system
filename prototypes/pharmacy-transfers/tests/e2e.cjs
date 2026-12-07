@@ -18,7 +18,11 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   const shot = async (name) => { if (shots) { await page.waitForTimeout(260); await page.screenshot({ path: `${shots}/${name}.png` }); } };
   const click = async (sel) => { await page.locator(sel).first().click(); await page.waitForTimeout(40); };
   const lastToast = async () => (await page.locator('.toast').last().innerText()).replace(/\s+/g, ' ');
-  const as = async (acc) => { await click('[data-act="menu"][data-key="acct"]'); await click(`[data-act="switch"][data-id="${acc}"]`); await page.waitForTimeout(80); };
+  const as = async (acc) => {
+    if (acc === 'SUP') { await click('#modeSupervisor'); await page.waitForTimeout(80); return; }
+    if (await page.locator('#modeSupervisor.on').count()) await click('#modePharmacy');
+    await click('[data-act="menu"][data-key="acct"]'); await click(`[data-act="switch"][data-id="${acc}"]`); await page.waitForTimeout(80);
+  };
   const nav = (key) => click(`#nav-${key}`);
   const search = async (q) => { await page.fill('#q', q); await page.waitForTimeout(260); };
   const openReq = async (id, focus) => { await click(`[data-act="drawer"][data-id="${id}"]${focus ? `[data-focus="${focus}"]` : ''}`); await page.waitForSelector('.drawer'); };
@@ -30,8 +34,11 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await S(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector('.topbar');
+  assert.equal(await page.locator('.modal.welcome').count(), 1, 'first-run welcome hint');
+  await click('#welcomePharmacy');
+  assert.match(await page.innerText('.modeBar'), /Pharmacy Screen/);
   await S(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; });
-  assert.match(await page.innerText('.protoPill'), /PROTOTYPE V2/);
+  assert.match(await page.innerText('.protoPill'), /PROTOTYPE/);
   assert.equal(await page.locator('#nav-find.on').count(), 1);
   const searchBox = await page.locator('#q').boundingBox();
   assert.ok(searchBox.height >= 46 && searchBox.width > 700, 'search is the most prominent element');
@@ -219,11 +226,13 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
 
   /* ---------- supervisor ---------- */
   await as('SUP');
+  assert.match(await page.innerText('.modeBar'), /Supervisor Screen/);
+  assert.equal(await S(() => location.hash), '#supervisor');
   assert.equal(await page.locator('.kpis .kpi').count(), 6);
   assert.equal(await page.locator('svg.donut').count(), 1);
   assert.equal(await page.locator('.bars, .hbar').count(), 0);
   await page.selectOption('[data-bind="sup|period"]', 'all'); await page.waitForTimeout(80);
-  ok(20, 'Overview: 6 KPIs, donut, Pharmacy Overview, Recent Transfers, unified period; no bar chart');
+  ok(20, 'distinct Supervisor screen (navy switch, #supervisor link); Overview: 6 KPIs, donut, Pharmacy Overview, Recent Transfers, unified period; no bar chart');
   await shot('08-supervisor-overview');
   await click('.kpi[data-key="Rejected"]');
   assert.equal(await page.locator('#nav-transfers.on').count(), 1);
@@ -366,6 +375,29 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(blocked, 0);
   assert.deepEqual(errors, []);
   ok(30, `no horizontal overflow at 1366×768 on all 10 screens; reset touches only prototype keys; all requests same-origin (${[...origins].join(', ')}); no console errors`);
+  /* ---------- mobile 390×844 ---------- */
+  const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const m = await mctx.newPage();
+  m.on('pageerror', e => errors.push('mobile ' + e.message));
+  await m.goto(base + '#supervisor');
+  await m.waitForSelector('.modal.welcome');
+  await m.click('#welcomeSupervisor'); await m.waitForTimeout(150);
+  assert.match(await m.innerText('.modeBar'), /Supervisor Screen/);
+  const mOverflow = async (label) => { const o = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(o <= 0, 'mobile overflow on ' + label + ': ' + o); };
+  const mNav = async (k) => { await m.click('.burger'); await m.waitForTimeout(250); await m.click('#nav-' + k); await m.waitForTimeout(200); await mOverflow(k); };
+  for (const k of ['overview', 'transfers', 'pharmacies', 'bulk', 'data']) await mNav(k);
+  await m.click('#modePharmacy'); await m.waitForTimeout(150);
+  for (const k of ['find', 'cart', 'incoming', 'outgoing', 'history']) await mNav(k);
+  await mNav('incoming');
+  assert.ok(await m.locator('td[data-label="Status"]').count() >= 1, 'tables render as labelled cards');
+  await m.locator('[data-act="drawer"]').first().click(); await m.waitForSelector('.drawer'); await mOverflow('drawer');
+  const dw = await m.locator('.drawer').boundingBox(); assert.ok(dw.width >= 389);
+  await m.keyboard.press('Escape');
+  await mNav('find');
+  await m.click('.mcToggle'); await m.waitForTimeout(150);
+  assert.equal(await m.locator('#miniCart').count(), 1, 'mini cart opens as a bottom sheet');
+  ok(31, 'mobile 390×844: welcome hint, burger menu, Supervisor/Pharmacy switch, card tables, full-screen details, cart sheet, no overflow on 10 screens');
+  if (shots) { await m.screenshot({ path: `${shots}/15-mobile-cart-sheet.png` }); }
   await browser.close();
   console.log(results.join('\n'));
 })().catch(e => { console.log(results.join('\n')); console.error('FAIL', e); process.exit(1); });

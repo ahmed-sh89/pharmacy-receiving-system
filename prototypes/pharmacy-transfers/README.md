@@ -25,6 +25,9 @@ node --test prototypes/pharmacy-transfers/tests/domain.test.cjs
 node prototypes/pharmacy-transfers/tests/e2e.cjs http://localhost:4317/ [screenshotDir]
 ```
 
+## Screens and links
+Top switch: **Pharmacy** (blue) / **Supervisor** (navy). Direct links: `<preview>/#supervisor`, `<preview>/#pharmacy-100`. Works on phones (☰ menu, card tables, cart sheet). A welcome hint appears on first open (ⓘ to reopen).
+
 ## Demo walkthrough
 1. **Pharmacy 100** → Find Stock → search `1078456` (Panadol Extend). Add quantities up to Suggested Qty; the Mini Cart updates on the right. Search `Brufen` and add from another pharmacy.
 2. Review Cart → edit quantities → Submit to one pharmacy, or Submit All Requests.
