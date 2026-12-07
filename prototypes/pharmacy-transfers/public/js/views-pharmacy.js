@@ -48,7 +48,7 @@
   function miniCart() {
     const s = S(), c = PFT.cartGroups(s, myPid());
     const open = X.isMobile() ? ui.mcMobile : ui.miniCart;
-    if (!open) return `<aside class="miniCart closed"><button type="button" class="mcToggle" data-act="toggleMini" aria-label="Open cart" title="Open cart">${I('cart')}${c.lines ? `<span class="badge">${c.lines}</span>` : ''}</button></aside>`;
+    if (!open) return `<aside class="miniCart closed"><button type="button" class="mcToggle" data-act="toggleMini" aria-label="Open cart" title="Open cart"><span class="mcIcon">${I('cart')}${c.lines ? `<span class="badge">${c.lines}</span>` : ''}</span><span class="mcBarText"><b>Transfer Cart</b><small>${c.lines} item${c.lines === 1 ? '' : 's'} · ${c.units} units</small></span><span class="mcBarGo">${I('chev')}</span></button></aside>`;
     return `<aside class="miniCart" id="miniCart" aria-label="Mini cart"><div class="mcHead">${I('cart')}<h3>Transfer Cart</h3><span class="grow"></span><button type="button" class="iconBtn sm" data-act="toggleMini" aria-label="Collapse cart" title="Collapse">${I(X.isMobile() ? 'x' : 'panel')}</button></div>
       <div class="mcBody">${c.groups.length ? c.groups.map(g => `<div class="mcGroup" style="--acc:${K.accent(g.supplier)}"><div class="mcPh">${K.pharm(g.supplier, true)}</div>
         ${g.lines.map(l => `<div class="mcLine${fresh('mc-' + l.id)}"><span class="grow">${esc(l.product.name)}</span><b>${l.qty}</b>${trashBtn('rmLine', { id: l.id }, 'Remove ' + l.product.name)}</div>`).join('')}</div>`).join('')

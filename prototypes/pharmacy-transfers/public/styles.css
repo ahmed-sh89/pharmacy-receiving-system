@@ -21,7 +21,7 @@
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--text);font:13px/1.45 Inter,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:disabled{cursor:not-allowed}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .mono{font-family:var(--mono);font-size:.94em;letter-spacing:.01em}
@@ -268,6 +268,7 @@ select.input{padding-right:6px}
 .tryChip{border:1px solid var(--border-2);background:#fff;border-radius:999px;padding:4px 11px;font-size:12px;transition:background var(--t)}.tryChip:hover{background:var(--blue-soft)}
 .miniCart{position:sticky;top:72px;background:#fff;border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-sm);display:flex;flex-direction:column;max-height:calc(100vh - 96px);overflow:hidden}
 .miniCart.closed{border:0;background:transparent;box-shadow:none}
+.mcBarText,.mcBarGo{display:none}
 .mcToggle{position:relative;width:44px;height:44px;border-radius:12px;border:1px solid var(--border);background:#fff;color:var(--blue);display:grid;place-items:center;box-shadow:var(--shadow-sm)}
 .mcHead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);color:var(--blue)}
 .mcHead h3{margin:0;font-size:13.5px;color:var(--navy)}
@@ -420,8 +421,16 @@ select.input{padding-right:6px}
   .groupHead{flex-wrap:wrap}
   .findLayout,.findLayout.cartClosed{grid-template-columns:1fr}
   .bigSearch{height:46px;font-size:15px}
-  .miniCart.closed{position:fixed;right:14px;bottom:16px;top:auto;z-index:60}
-  .miniCart.closed .mcToggle{width:54px;height:54px;border-radius:50%;background:var(--blue);color:#fff;box-shadow:var(--shadow-md)}
+  .miniCart.closed{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:60;width:auto;height:auto;max-height:none;margin:0;border:0;border-radius:0;background:#fff!important;box-shadow:0 -6px 20px rgba(19,40,75,.12)!important;border-top:1px solid var(--border);overflow:visible;padding:8px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+  .miniCart.closed .mcToggle{-webkit-appearance:none;appearance:none;width:100%;height:46px;padding:0 14px 0 10px;border:0;border-radius:12px;background:var(--blue);color:#fff;display:flex;align-items:center;gap:12px;text-align:left;box-shadow:none}
+  .mcIcon{position:relative;display:grid;place-items:center;width:30px;height:30px}.mcIcon svg{width:22px;height:22px}
+  .mcIcon .badge{top:-7px;right:-9px;min-width:20px;height:20px;font-size:11px;border-color:var(--blue)}
+  .mcBarText{flex:1;display:flex;flex-direction:column;line-height:1.15}.mcBarText small{opacity:.85;font-size:11.5px}
+  .mcBarGo{display:grid;place-items:center;transform:rotate(-90deg)}
+  .main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .toasts{bottom:calc(74px + env(safe-area-inset-bottom))}
+  .tbl tr[hidden]{display:none!important}
+  .miniCart:not(.closed){padding-bottom:env(safe-area-inset-bottom)}
   .miniCart:not(.closed){position:fixed;left:0;right:0;bottom:0;top:auto;max-height:75vh;z-index:85;border-radius:16px 16px 0 0;box-shadow:0 -12px 40px rgba(19,40,75,.25)}
   .drawer{width:100vw}
   .drawerHead{padding:10px 12px}.drawerBody{padding:10px 10px 60px}
@@ -436,6 +445,8 @@ select.input{padding-right:6px}
   .dl{grid-template-columns:100px 1fr}
   .bulkTbl select.input{max-width:60%}
 }
+
+@media (max-width:380px){.acctBtn strong{max-width:92px}.topbar .iconBtn{width:32px;height:32px}.brand img{width:24px;height:24px}}
 
 /* ---------- print / PDF ---------- */
 #printArea{display:none}
