@@ -1,68 +1,79 @@
-/* PROTOTYPE — derived statuses and aggregations. Every number shown in the UI comes from here. */
+/* PROTOTYPE V2 — derived statuses and aggregations. Every number in the UI, notifications and exports
+ * comes from these selectors, so dashboards, tables and exports always agree. */
 (function (root) {
   'use strict';
   const PFT = root.PFT;
 
-  PFT.TRANSFER_STATUSES = ['Pending', 'Approved', 'Partially Approved', 'Partially Transferred', 'Completed', 'Rejected', 'Cancelled'];
-  PFT.RECEIPT_STATUSES = ['Not Yet Shipped', 'Awaiting Receipt', 'Partially Received', 'Received', 'Not Applicable'];
+  /** Mutually exclusive overall statuses (sum = Total Requests). */
+  PFT.STATUSES = ['Pending Transfer', 'Awaiting Delivery', 'Completed', 'Rejected', 'Cancelled'];
+  PFT.RECEIVING = ['Not Transferred', 'Awaiting Delivery', 'Partially Received', 'Received', '—'];
 
   PFT.requestTotals = (state, req) => {
-    const t = { requested: 0, approved: 0, rejected: 0, shipped: 0, received: 0, closed: 0, remaining: 0, inTransit: 0, resolvedShort: 0, pendingLines: 0 };
+    const t = { requested: 0, approved: 0, rejected: 0, deferredOpen: 0, shipped: 0, received: 0, closed: 0, remaining: 0, inTransit: 0, resolvedShort: 0, pendingLines: 0 };
     req.lines.forEach(l => {
       const m = PFT.lineMetrics(state, req, l);
-      Object.keys(m).forEach(k => { if (k in t) t[k] += m[k]; });
+      ['requested', 'approved', 'rejected', 'shipped', 'received', 'closed', 'remaining', 'inTransit', 'resolvedShort'].forEach(k => { t[k] += m[k]; });
       if (l.decision === 'pending') t.pendingLines += 1;
     });
+    t.deferredOpen = t.remaining;
     t.shipments = state.shipments.filter(s => s.requestId === req.id);
-    t.fulfillment = t.requested ? Math.round(t.received / t.requested * 100) : 0;
+    t.fulfilment = t.requested ? Math.round(t.shipped / t.requested * 100) : 0;
     return t;
   };
 
-  PFT.transferStatus = (state, req) => {
+  PFT.overallStatus = (state, req, t) => {
     if (req.cancelled) return 'Cancelled';
-    if (req.lines.some(l => l.decision === 'pending')) return 'Pending';
-    const t = PFT.requestTotals(state, req);
+    if (req.lines.some(l => l.decision === 'pending')) return 'Pending Transfer';
+    t = t || PFT.requestTotals(state, req);
     if (t.approved === 0) return 'Rejected';
-    if (t.remaining === 0) return 'Completed';
-    if (t.shipped > 0) return 'Partially Transferred';
-    return req.lines.every(l => l.decision === 'approved') ? 'Approved' : 'Partially Approved';
+    if (t.remaining > 0) return 'Pending Transfer';
+    if (t.inTransit > 0) return 'Awaiting Delivery';
+    return t.shipped > 0 ? 'Completed' : 'Rejected';
   };
-
-  PFT.receiptStatus = (state, req) => {
-    const st = PFT.transferStatus(state, req);
-    const t = PFT.requestTotals(state, req);
-    if (t.shipped === 0) return ['Rejected', 'Cancelled', 'Completed'].includes(st) ? 'Not Applicable' : 'Not Yet Shipped';
-    if (t.received === 0 && t.resolvedShort === 0) return 'Awaiting Receipt';
+  /** Supplier's operational task: completed once nothing authorized remains, regardless of delivery or driver. */
+  PFT.supplierStatus = (state, req, t) => {
+    if (req.cancelled) return 'Cancelled';
+    if (req.lines.some(l => l.decision === 'pending')) return 'Pending Transfer';
+    t = t || PFT.requestTotals(state, req);
+    if (t.approved === 0 || (t.shipped === 0 && t.remaining === 0)) return 'Rejected';
+    return t.remaining > 0 ? 'Pending Transfer' : 'Completed';
+  };
+  PFT.receivingStatus = (state, req, t) => {
+    t = t || PFT.requestTotals(state, req);
+    if (t.shipped === 0) return req.cancelled || (req.respondedAt && t.remaining === 0) ? '—' : 'Not Transferred';
+    if (t.received === 0 && t.resolvedShort === 0) return 'Awaiting Delivery';
     if (t.inTransit > 0 || t.remaining > 0) return 'Partially Received';
     return 'Received';
   };
-
-  PFT.shipmentReceiptStatus = (sh) => {
-    const shipped = PFT.sum(sh.lines, l => l.qty);
-    const rec = PFT.sum(sh.receipts, r => PFT.sum(r.lines, l => l.qty));
-    if (rec === 0) return 'Awaiting Receipt';
-    if (rec + (sh.resolution ? PFT.sum(sh.resolution.lines, l => l.qty) : 0) < shipped) return 'Partially Received';
-    return rec < shipped ? 'Received · Discrepancy' : 'Received';
+  PFT.shipmentStatus = (sh) => {
+    const shipped = PFT.sum(sh.lines, l => l.qty), rec = PFT.sum(sh.receipts, r => PFT.sum(r.lines, l => l.qty));
+    if (rec === 0 && !sh.resolution) return 'Awaiting Delivery';
+    if (PFT.shipmentOutstanding(sh) > 0) return 'Partially Received';
+    return rec < shipped ? 'Received · Difference' : 'Received';
   };
+  PFT.driverStatus = (sh) => sh.pickup ? 'Picked Up by Driver' : (sh.receipts.length ? 'Pickup not recorded' : 'Waiting for Driver');
 
-  /** Who must act next, for supervisor clarity. */
-  PFT.nextAction = (state, req) => {
-    const st = PFT.transferStatus(state, req);
-    const t = PFT.requestTotals(state, req);
-    if (st === 'Pending') return { pharmacyId: req.toId, label: 'Respond to request' };
-    if (req.reconsideration && req.reconsideration.status === 'open') return { pharmacyId: req.toId, label: 'Answer reconsideration' };
-    if (t.remaining > 0) return { pharmacyId: req.toId, label: t.shipped ? 'Ship remaining in IIM' : 'Ship in IIM' };
-    if (t.inTransit > 0) return { pharmacyId: req.fromId, label: 'Confirm receipt' };
-    return null;
+  /** Administrative tracking kept separate from physical transfer states. */
+  PFT.adminSummary = (state, req) => {
+    const visible = (req.admin || []).filter(a => a.type !== 'AUDIT');
+    const states = visible.map(a => PFT.adminState(state, req, a));
+    if (states.includes('review')) return 'review';
+    if (states.includes('waiting')) return 'waiting';
+    return visible.some(a => a.type !== 'NOTE') ? 'done' : null;
   };
+  PFT.openAdminFor = (state, req) => (req.admin || []).filter(a => ['CLARIFY', 'REVIEW', 'INSTRUCT'].includes(a.type) && PFT.adminState(state, req, a) !== 'done');
 
-  /** Request summary row reused by lists, history and the supervisor table. */
   PFT.requestRow = (state, req) => {
     const t = PFT.requestTotals(state, req);
+    const status = PFT.overallStatus(state, req, t);
+    const supplier = PFT.supplierStatus(state, req, t);
     return {
-      req, totals: t, transfer: PFT.transferStatus(state, req), receipt: PFT.receiptStatus(state, req), next: PFT.nextAction(state, req),
-      from: PFT.pharmacy(state, req.fromId), to: PFT.pharmacy(state, req.toId),
-      itemCount: req.lines.length, iims: t.shipments.map(s => s.iim)
+      req, totals: t, status, supplier, receiving: PFT.receivingStatus(state, req, t), admin: PFT.adminSummary(state, req),
+      partial: !req.cancelled && t.approved > 0 && t.shipped + t.remaining < t.requested,
+      from: PFT.pharmacy(state, req.fromId), to: PFT.pharmacy(state, req.toId), itemCount: req.lines.length,
+      tos: t.shipments.map(s => s.to), waitingDays: PFT.ageDays(req.createdAt, state.__now || req.createdAt),
+      supplierAction: supplier === 'Pending Transfer' || PFT.openAdminFor(state, req).length > 0,
+      receiveAction: t.shipments.some(s => PFT.shipmentOutstanding(s) > 0 && !s.resolution)
     };
   };
 
@@ -72,139 +83,102 @@
     if (a.role === 'supervisor') return state.requests.filter(r => r.regionId === a.regionId);
     return state.requests.filter(r => r.fromId === a.pharmacyId || r.toId === a.pharmacyId);
   };
+  const newest = (a, b) => (a.req.createdAt < b.req.createdAt ? 1 : a.req.createdAt > b.req.createdAt ? -1 : 0);
 
-  const byNewest = (a, b) => (a.req.createdAt < b.req.createdAt ? 1 : a.req.createdAt > b.req.createdAt ? -1 : 0);
+  /** Incoming: action-required first, then newest. */
+  PFT.incoming = (state, pid) => state.requests.filter(r => r.toId === pid).map(r => PFT.requestRow(state, r))
+    .sort((a, b) => (b.supplierAction - a.supplierAction) || newest(a, b));
+  PFT.outgoing = (state, pid) => state.requests.filter(r => r.fromId === pid).map(r => PFT.requestRow(state, r))
+    .sort((a, b) => (b.receiveAction - a.receiveAction) || newest(a, b));
 
-  /** Filter keys are shared by Action Required, KPIs and list pages. */
-  PFT.FILTERS = {
-    'awaiting-response': r => r.transfer === 'Pending',
-    'awaiting-shipment': r => r.totals.remaining > 0 && r.totals.shipped === 0 && !r.req.cancelled,
-    'awaiting-iim': r => r.totals.remaining > 0 && r.totals.shipped > 0,
-    'awaiting-receipt': r => r.totals.inTransit > 0,
-    'review': r => !!r.req.flagged || (r.req.reconsideration && r.req.reconsideration.status === 'open'),
-    'approved-open': r => ['Approved', 'Partially Approved', 'Partially Transferred'].includes(r.transfer),
-    'completed': r => r.transfer === 'Completed',
-    'rejected': r => r.transfer === 'Rejected',
-    'with-rejections': r => r.totals.rejected > 0 && r.transfer !== 'Rejected',
-    'flagged': r => !!r.req.flagged,
-    'discrepancy': r => r.totals.shipments.some(s => s.resolution || PFT.shipmentReceiptStatus(s) === 'Partially Received'),
-    'all': () => true
-  };
-  PFT.FILTER_LABELS = {
-    'awaiting-response': 'Awaiting response', 'awaiting-shipment': 'Approved · awaiting shipment', 'awaiting-iim': 'Partially transferred · awaiting IIM',
-    'awaiting-receipt': 'Awaiting receipt', 'review': 'Requires review', 'approved-open': 'Approved / awaiting transfer', 'completed': 'Completed',
-    'rejected': 'Rejected requests', 'with-rejections': 'With rejected items', 'flagged': 'Flagged', 'discrepancy': 'Receipt discrepancies', 'all': 'All'
-  };
-
-  PFT.incoming = (state, pharmacyId, filter) => state.requests.filter(r => r.toId === pharmacyId).map(r => PFT.requestRow(state, r))
-    .filter(PFT.FILTERS[filter || 'all']).sort(byNewest);
-  PFT.outgoing = (state, pharmacyId, filter) => state.requests.filter(r => r.fromId === pharmacyId).map(r => PFT.requestRow(state, r))
-    .filter(PFT.FILTERS[filter || 'all']).sort(byNewest);
-
-  /** Outgoing grouped by supplier: independent requests stay separate inside a group. */
-  PFT.groupByPharmacy = (rows, key) => {
-    const m = new Map();
-    rows.forEach(r => { const p = r[key]; if (!m.has(p.id)) m.set(p.id, { pharmacy: p, rows: [] }); m.get(p.id).rows.push(r); });
-    return [...m.values()].sort((a, b) => a.pharmacy.code.localeCompare(b.pharmacy.code));
-  };
-
-  /** Group by item: which pharmacies supplied the same product, with quantities per stage. */
-  PFT.groupByItem = (state, rows, key) => {
-    const m = new Map();
-    rows.forEach(r => r.req.lines.forEach(l => {
-      if (!m.has(l.code)) m.set(l.code, { product: PFT.product(state, l.code), parts: [], totals: { requested: 0, approved: 0, shipped: 0, received: 0 } });
-      const g = m.get(l.code);
-      const lm = PFT.lineMetrics(state, r.req, l);
-      g.parts.push({ row: r, line: l, metrics: lm, pharmacy: r[key] });
-      ['requested', 'approved', 'shipped', 'received'].forEach(k => { g.totals[k] += lm[k]; });
-    }));
-    return [...m.values()].sort((a, b) => a.product.name.localeCompare(b.product.name));
-  };
-
-  PFT.actionRequired = (state, accountId) => {
+  /** Sidebar counters: actionable work only (driver tracking never counts). */
+  PFT.counters = (state, accountId) => {
     const a = PFT.account(state, accountId);
-    if (!a) return [];
-    const rows = PFT.visibleRequests(state, accountId).map(r => PFT.requestRow(state, r));
-    if (a.role === 'supervisor') {
-      return [
-        { key: 'review', view: 'transfers', label: 'Requests requiring review', count: rows.filter(PFT.FILTERS.review).length, tone: 'warning' },
-        { key: 'discrepancy', view: 'transfers', label: 'Receipt discrepancies', count: rows.filter(PFT.FILTERS.discrepancy).length, tone: 'danger' }
-      ];
-    }
-    const inc = rows.filter(r => r.req.toId === a.pharmacyId);
-    const out = rows.filter(r => r.req.fromId === a.pharmacyId);
-    return [
-      { key: 'awaiting-response', view: 'incoming', label: 'Incoming requests awaiting your response', count: inc.filter(PFT.FILTERS['awaiting-response']).length, tone: 'primary' },
-      { key: 'awaiting-shipment', view: 'incoming', label: 'Approved quantities awaiting shipment', count: inc.filter(PFT.FILTERS['awaiting-shipment']).length, tone: 'warning' },
-      { key: 'awaiting-iim', view: 'incoming', label: 'Transfers awaiting IIM confirmation', count: inc.filter(PFT.FILTERS['awaiting-iim']).length, tone: 'warning' },
-      { key: 'awaiting-receipt', view: 'outgoing', label: 'Shipments awaiting your receipt', count: out.filter(PFT.FILTERS['awaiting-receipt']).length, tone: 'success' },
-      { key: 'review', view: 'incoming', label: 'Requests requiring review', count: inc.filter(PFT.FILTERS.review).length + out.filter(PFT.FILTERS.flagged).length, tone: 'danger' }
-    ];
+    if (!a || a.role !== 'pharmacy') return {};
+    const pid = a.pharmacyId;
+    return {
+      cart: ((state.carts[pid] || { lines: [] }).lines).length,
+      incoming: PFT.incoming(state, pid).filter(r => r.supplierAction).length,
+      outgoing: state.shipments.filter(s => s.toId === pid && PFT.shipmentOutstanding(s) > 0 && !s.resolution).length
+    };
   };
 
-  PFT.supervisorKpis = (state, accountId, rows) => {
-    const a = PFT.account(state, accountId);
-    rows = rows || PFT.visibleRequests(state, accountId).map(r => PFT.requestRow(state, r));
+  PFT.inPeriod = (iso, period, now) => !period || period === 'all' || PFT.ageDays(iso, now) <= Number(period);
+
+  PFT.supervisorKpis = (rows) => {
     const active = new Set();
     rows.forEach(r => { active.add(r.req.fromId); active.add(r.req.toId); });
-    return [
-      { key: 'all', label: 'Total Requests', value: rows.length, tone: 'navy' },
-      { key: 'awaiting-response', label: 'Pending', value: rows.filter(PFT.FILTERS['awaiting-response']).length, tone: 'primary' },
-      { key: 'approved-open', label: 'Approved / Awaiting Transfer', value: rows.filter(PFT.FILTERS['approved-open']).length, tone: 'warning' },
-      { key: 'completed', label: 'Completed Transfers', value: rows.filter(PFT.FILTERS.completed).length, tone: 'success' },
-      { key: 'rejected', label: 'Rejected Requests', value: rows.filter(PFT.FILTERS.rejected).length, tone: 'danger', hint: `${rows.filter(PFT.FILTERS['with-rejections']).length} other requests have rejected items` },
-      { key: 'pharmacies', label: 'Active Pharmacies', value: [...active].length, tone: 'navy', hint: `of ${PFT.regionPharmacies(state, a.regionId).length} in region` }
-    ];
+    const c = (s) => rows.filter(r => r.status === s).length;
+    return { total: rows.length, pending: c('Pending Transfer'), delivery: c('Awaiting Delivery'), completed: c('Completed'), rejected: c('Rejected'), cancelled: c('Cancelled'), active: active.size };
+  };
+  PFT.statusDistribution = (rows) => PFT.STATUSES.map(s => ({ status: s, count: rows.filter(r => r.status === s).length }));
+
+  /** Fulfillment Rate: transferred ÷ originally requested units, over finalized supplier decisions only. */
+  PFT.fulfilmentRate = (state, pid, rows) => {
+    const fin = rows.filter(r => r.req.toId === pid && ['Completed', 'Rejected'].includes(r.supplier));
+    const req = PFT.sum(fin, r => r.totals.requested), tr = PFT.sum(fin, r => r.totals.shipped);
+    return { rate: req ? Math.round(tr / req * 100) : null, requested: req, transferred: tr, requests: fin.length };
   };
 
-  PFT.statusDistribution = (rows) => PFT.TRANSFER_STATUSES.map(s => ({ status: s, count: rows.filter(r => r.transfer === s).length }));
-  PFT.receiptDistribution = (rows) => PFT.RECEIPT_STATUSES.map(s => ({ status: s, count: rows.filter(r => r.receipt === s).length }));
+  PFT.pharmacyTable = (state, accountId, rows) => {
+    const a = PFT.account(state, accountId);
+    rows = rows || PFT.visibleRequests(state, accountId).map(r => PFT.requestRow(state, r));
+    return PFT.regionPharmacies(state, a.regionId).map(p => {
+      const sent = rows.filter(r => r.req.fromId === p.id), recv = rows.filter(r => r.req.toId === p.id);
+      return {
+        pharmacy: p, sent: sent.length, received: recv.length,
+        pendingSupplier: recv.filter(r => r.supplierAction).length,
+        pendingReceiving: state.shipments.filter(s => s.toId === p.id && PFT.shipmentOutstanding(s) > 0 && !s.resolution && rows.some(r => r.req.id === s.requestId)).length,
+        transferredUnits: PFT.sum(recv, r => r.totals.shipped), fr: PFT.fulfilmentRate(state, p.id, rows)
+      };
+    });
+  };
 
-  PFT.pharmacyActivity = (state, regionId) => PFT.regionPharmacies(state, regionId).map(p => {
-    const rows = state.requests.filter(r => r.fromId === p.id || r.toId === p.id).map(r => PFT.requestRow(state, r));
-    const out = rows.filter(r => r.req.fromId === p.id), inc = rows.filter(r => r.req.toId === p.id);
-    const decided = inc.filter(r => r.req.respondedAt);
-    const reqUnits = PFT.sum(decided, r => r.totals.requested), appUnits = PFT.sum(decided, r => r.totals.approved);
-    return {
-      pharmacy: p, outgoing: out.length, incoming: inc.length,
-      mustAct: rows.filter(r => r.next && r.next.pharmacyId === p.id).length,
-      approvalRate: reqUnits ? Math.round(appUnits / reqUnits * 100) : null,
-      unitsSent: PFT.sum(inc, r => r.totals.shipped), unitsReceived: PFT.sum(out, r => r.totals.received),
-      hasAccount: !!PFT.accountForPharmacy(state, p.id)
-    };
-  });
-
-  /** Transfer History search across every preserved record. */
-  PFT.historyRows = (state, accountId, f) => {
+  /** Unified history filter used by the table, KPIs and every export. */
+  PFT.historyRows = (state, accountId, f, now) => {
     f = f || {};
     const a = PFT.account(state, accountId);
-    const q = (s) => String(s || '').trim().toLowerCase();
-    return PFT.visibleRequests(state, accountId).map(r => PFT.requestRow(state, r)).filter(row => {
+    const s = String(f.search || '').trim().toLowerCase();
+    return PFT.visibleRequests(state, accountId).map(r => PFT.requestRow(state, r)).map(row => {
+      row.direction = a.role === 'supervisor' ? null : (row.req.toId === a.pharmacyId ? 'Incoming' : 'Outgoing');
+      return row;
+    }).filter(row => {
       const r = row.req;
-      const direction = a.role === 'supervisor' ? null : (r.toId === a.pharmacyId ? 'incoming' : 'outgoing');
-      row.direction = direction;
-      if (f.direction && direction && f.direction !== direction) return false;
+      if (f.direction && row.direction && f.direction !== row.direction) return false;
       if (f.pharmacy && r.fromId !== f.pharmacy && r.toId !== f.pharmacy) return false;
       if (f.from && r.createdAt.slice(0, 10) < f.from) return false;
       if (f.to && r.createdAt.slice(0, 10) > f.to) return false;
-      if (f.code && !r.lines.some(l => l.code.includes(String(f.code).trim()))) return false;
-      if (f.name && !r.lines.some(l => q(PFT.product(state, l.code).name).includes(q(f.name)))) return false;
-      if (f.ref && !q(r.id).includes(q(f.ref))) return false;
-      if (f.iim && !row.iims.some(i => i.includes(String(f.iim).trim()))) return false;
-      if (f.transfer && row.transfer !== f.transfer) return false;
-      if (f.receipt && row.receipt !== f.receipt) return false;
-      if (f.filter && PFT.FILTERS[f.filter] && !PFT.FILTERS[f.filter](row)) return false;
-      if (f.search) {
-        const s = q(f.search);
-        const hay = [r.id, row.from.code, row.to.code, row.from.name, row.to.name, ...row.iims, ...r.lines.map(l => l.code + ' ' + PFT.product(state, l.code).name)].join(' ').toLowerCase();
+      if (f.status && row.status !== f.status) return false;
+      if (f.period && !PFT.inPeriod(r.createdAt, f.period, now)) return false;
+      if (f.bulk && r.bulkId !== f.bulk) return false;
+      if (f.only === 'supplierAction' && !row.supplierAction) return false;
+      if (f.only === 'receiveAction' && !row.receiveAction) return false;
+      if (f.only === 'admin' && !row.admin) return false;
+      if (f.only === 'partial' && !row.partial) return false;
+      if (s) {
+        const hay = [r.id, r.bulkId, row.from.code, row.to.code, row.from.name, row.to.name, ...row.tos, ...r.lines.map(l => l.code + ' ' + PFT.itemName(state, l.code))].join(' ').toLowerCase();
         if (!hay.includes(s)) return false;
       }
       return true;
-    }).sort(byNewest);
+    }).sort(f.sort === 'waiting' ? ((x, y) => (x.status === 'Pending Transfer') === (y.status === 'Pending Transfer') ? (x.req.createdAt < y.req.createdAt ? -1 : 1) : (x.status === 'Pending Transfer' ? -1 : 1)) : newest);
   };
 
-  PFT.timeline = (state, requestId) => state.audit.filter(e => e.requestId === requestId).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id.localeCompare(b.id)));
+  /** By Item: every line movement of matching items across pharmacies (same filters). */
+  PFT.historyByItem = (state, rows, search) => {
+    const s = String(search || '').trim().toLowerCase();
+    const out = [];
+    rows.forEach(row => row.req.lines.forEach(l => {
+      const name = PFT.itemName(state, l.code);
+      if (s && !(l.code.includes(s) || name.toLowerCase().includes(s)) && ![row.req.id, row.from.code, row.to.code, ...row.tos].join(' ').toLowerCase().includes(s)) return;
+      const m = PFT.lineMetrics(state, row.req, l);
+      const tos = row.totals.shipments.filter(sh => sh.lines.some(x => x.lineId === l.id)).map(sh => sh.to);
+      out.push({ row, line: l, code: l.code, name, m, tos });
+    }));
+    return out.sort((a, b) => a.name.localeCompare(b.name) || (a.row.req.createdAt < b.row.req.createdAt ? 1 : -1));
+  };
 
+  PFT.timeline = (state, requestId, includeInternal) => state.audit.filter(e => e.requestId === requestId && (includeInternal || !e.internal))
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id.localeCompare(b.id)));
   PFT.notificationsFor = (state, accountId) => state.notifications.filter(n => n.to === accountId).sort((a, b) => (a.at < b.at ? 1 : -1));
   PFT.unreadCount = (state, accountId) => state.notifications.filter(n => n.to === accountId && !n.read).length;
   PFT.markRead = (state, accountId, ids) => state.notifications.forEach(n => { if (n.to === accountId && (!ids || ids.includes(n.id))) n.read = true; });

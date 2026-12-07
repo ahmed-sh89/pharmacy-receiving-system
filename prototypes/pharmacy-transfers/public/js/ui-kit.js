@@ -1,4 +1,5 @@
-/* PROTOTYPE — presentation helpers (formatting, icons, chips). No business rules here. */
+/* PROTOTYPE V2 — presentation kit: formatting, icons, KPI cards, chips, donut, Arabic text helpers.
+ * No business rules here. */
 (function (root) {
   'use strict';
   const PFT = root.PFT;
@@ -6,17 +7,23 @@
 
   K.esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const esc = K.esc;
-  K.attr = esc;
+  /** Arabic content block: RTL only inside, codes/TO/numbers isolated as LTR. */
+  K.ar = (text, cls) => `<span class="ar ${cls || ''}" dir="rtl">${esc(text).replace(/(TR-\d+|TO-\d*|BT-\d+|SH-\d+|[A-Za-z][A-Za-z0-9 .,/%-]*[A-Za-z0-9]|\d+(?:[.,]\d+)?)/g, '<bdi dir="ltr">$1</bdi>')}</span>`;
+  K.auto = (text) => `<span dir="auto">${esc(text)}</span>`;
   K.fmtDT = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
   K.fmtD = (iso) => iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
   K.fmtShort = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
-  K.ago = (iso, now) => {
+  K.agoAr = (iso, now) => {
     const m = Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60000));
-    if (m < 1) return 'just now';
-    if (m < 60) return m + ' min ago';
+    if (m < 1) return 'الآن';
+    if (m < 60) return `منذ ${m} دقيقة`;
     const h = Math.round(m / 60);
-    if (h < 24) return h + ' h ago';
-    return Math.round(h / 24) + ' d ago';
+    if (h < 24) return `منذ ${h} ساعة`;
+    return `منذ ${Math.round(h / 24)} يوم`;
+  };
+  K.waitText = (iso, now) => {
+    const h = Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 3600000));
+    return h < 24 ? `${h} h` : `${Math.floor(h / 24)} d ${h % 24} h`;
   };
 
   const P = {
@@ -30,37 +37,67 @@
     list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
     building: '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 9h4a1 1 0 0 1 1 1v11"/><path d="M8 8h3M8 12h3M8 16h3M3 21h18"/>',
     db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
-    chev: '<path d="M9 6l6 6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
+    layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 6l-6 6 6 6"/>',
     x: '<path d="M18 6L6 18M6 6l12 12"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
-    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', checks: '<path d="M2 12.5l4.5 4.5L15 8"/><path d="M11 16l1 1L22 7"/>', flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     msg: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/>', truck: '<path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>',
     box: '<path d="M21 8l-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>', alert: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/>',
     refresh: '<path d="M20 11a8 8 0 0 0-14.8-4.2L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.8 4.2L21 15"/><path d="M21 20v-5h-5"/>',
     swap: '<path d="M7 4L3 8l4 4"/><path d="M3 8h13"/><path d="M17 20l4-4-4-4"/><path d="M21 16H8"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
-    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
+    plus: '<path d="M12 5v14M5 12h14"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+    file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>', excel: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M9 12l4 5M13 12l-4 5"/>',
+    print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>', upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+    download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/>', mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l4 6M21 9l-4 6"/>',
+    panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>', gavel: '<path d="M14 4l6 6M11 7l6 6M4 20l7-7M9.5 5.5l9 9"/>'
   };
   K.icon = (n, cls) => `<svg class="i ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
+  const I = K.icon;
 
-  K.PHARM_COLORS = { '084': '#0B5ED7', '100': '#0E8C98', '112': '#7C4DE8', '200': '#C27400', '305': '#6B7280' };
-  K.pColor = (p) => K.PHARM_COLORS[p.code] || '#475569';
-  K.pharm = (p, withName) => `<span class="pharm"><span class="pcode" style="background:${K.pColor(p)}">${esc(p.code)}</span>${withName ? `<span>${esc(p.name)}</span>` : ''}</span>`;
+  /** Stable group accents per pharmacy code (cart groups, bulk pairs). */
+  const ACC = ['#2F6FDB', '#0E8C98', '#7C4DE8', '#C27400', '#1F9D68', '#B4467B', '#4D6A9B', '#8C6D1F', '#2E8BC0', '#6B4E9B'];
+  K.accent = (p) => ACC[Math.max(0, ['100', '200', '300', '400', '500', '600', '700', '800', '900', '950'].indexOf(p.code)) % ACC.length];
+  K.pharm = (p, withName) => p ? `<span class="pharm" title="${esc(p.code + ' · ' + p.name)}"><span class="pcode">${esc(p.code)}</span>${withName ? `<span class="pname">${esc(p.name)}</span>` : ''}</span>` : '—';
 
-  const TCLS = { 'Pending': 's-pending', 'Approved': 's-approved', 'Partially Approved': 's-partial', 'Partially Transferred': 's-transfer', 'Completed': 's-completed', 'Rejected': 's-rejected', 'Cancelled': 's-cancelled' };
-  const RCLS = { 'Not Yet Shipped': 's-notshipped', 'Awaiting Receipt': 's-awaiting', 'Partially Received': 's-partrec', 'Received': 's-received', 'Received · Discrepancy': 's-partrec', 'Not Applicable': 's-na' };
-  K.tChip = (s) => `<span class="chip ${TCLS[s] || ''}">${esc(s)}</span>`;
-  K.rChip = (s) => `<span class="chip ${RCLS[s] || ''}">${esc(s === 'Not Applicable' ? 'No receipt needed' : s)}</span>`;
-  const DEC = { pending: ['Pending decision', 's-pending'], approved: ['Approved', 's-approved'], partial: ['Partially approved', 's-partial'], rejected: ['Rejected', 's-rejected'] };
-  K.dChip = (d) => `<span class="chip ${DEC[d][1]}">${DEC[d][0]}</span>`;
-  K.STATUS_COLORS = { 'Pending': '#2F6FDB', 'Approved': '#0E9AA7', 'Partially Approved': '#E0A21B', 'Partially Transferred': '#8B5CF6', 'Completed': '#1F9D68', 'Cancelled': '#98A2B3', 'Rejected': '#D64545' };
-  K.DIST_ORDER = ['Pending', 'Approved', 'Partially Approved', 'Partially Transferred', 'Completed', 'Cancelled', 'Rejected'];
+  /** Expiry-inspired KPI: thick side accent; accent, value and icon share one semantic tone. */
+  K.kpi = ({ label, value, icon, tone, sub, act, key, on, count }) => `<button type="button" class="kpi t-${tone || 'navy'} ${on ? 'on' : ''}" ${act ? `data-act="${act}" data-key="${esc(key)}"` : 'tabindex="-1" data-static="1"'}>
+    <span class="kTop"><span class="kLabel">${esc(label)}</span><span class="kIcon">${I(icon || 'pulse')}</span></span>
+    <b class="kVal" data-count="${esc(count || ('k-' + label))}">${value == null ? '—' : value}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
+  K.kpis = (list, cls) => `<div class="kpis ${cls || ''}" style="--n:${list.length}">${list.map(K.kpi).join('')}</div>`;
 
-  K.reasonText = (l) => {
-    if (!l.reason) return '';
-    return esc(PFT.reasonLabel(PFT.REASONS, l.reason)) + (l.note ? ` — <span class="muted">${esc(l.note)}</span>` : '');
+  const ST = { 'Pending Transfer': 'amber', 'Awaiting Delivery': 'purple', 'Completed': 'green', 'Rejected': 'red', 'Cancelled': 'gray',
+    'Not Transferred': 'gray', 'Partially Received': 'amber', 'Received': 'teal', 'Received · Difference': 'amber', '—': 'none',
+    'Waiting for Driver': 'gray', 'Picked Up by Driver': 'purple', 'Pickup not recorded': 'none' };
+  K.chip = (s, tone) => s === '—' ? '<span class="faint">—</span>' : `<span class="chip c-${tone || ST[s] || 'gray'}">${esc(s)}</span>`;
+  K.adminChip = (key) => key ? `<span class="chip c-${key === 'done' ? 'green' : 'amber'} ar" dir="rtl">${esc(PFT.ADMIN_STATE[key])}</span>` : '';
+  K.bulkTag = (req) => req.bulkId ? `<span class="tag t-purple" title="Supervisor bulk transfer">${I('layers')}${esc(req.bulkId)}</span>` : '';
+  K.STATUS_COLORS = { 'Pending Transfer': '#E0A21B', 'Awaiting Delivery': '#8B5CF6', 'Completed': '#1F9D68', 'Rejected': '#D64545', 'Cancelled': '#98A2B3' };
+
+  K.copyBtn = (text) => `<button type="button" class="copy" title="Copy" aria-label="Copy ${esc(text)}" data-act="copy" data-text="${esc(text)}">${I('copy')}</button>`;
+  K.toRef = (ref) => `<span class="toRef"><bdi dir="ltr">${esc(ref)}</bdi>${K.copyBtn(ref)}</span>`;
+  K.reasonText = (id, note, list) => id ? K.ar(PFT.reasonLabel(list || PFT.REASONS, id) + (note ? ' — ' + note : '')) : '';
+  K.options = (list, sel, placeholder) => `<option value="">${esc(placeholder || 'اختر السبب…')}</option>` + list.map(r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+
+  /** Donut with 2px surface gaps between segments, legend with counts and percentages. */
+  K.donut = (segments, centerValue, centerLabel, act) => {
+    const total = PFT.sum(segments, s => s.count);
+    const R = 52, W = 16, Cc = 2 * Math.PI * R;
+    let off = 0;
+    const gap = total && segments.filter(s => s.count).length > 1 ? 2 : 0;
+    const arcs = segments.filter(s => s.count).map(s => {
+      const len = s.count / total * Cc;
+      const a = `<circle r="${R}" cx="64" cy="64" fill="none" stroke="${s.color}" stroke-width="${W}" stroke-dasharray="${Math.max(0, len - gap)} ${Cc}" stroke-dashoffset="${-off}" transform="rotate(-90 64 64)" ${act ? `data-act="${act}" data-key="${esc(s.key || s.label)}"` : ''} class="arc"><title>${esc(s.label)}: ${s.count} (${Math.round(s.count / total * 100)}%)</title></circle>`;
+      off += len;
+      return a;
+    }).join('');
+    return `<div class="donutWrap"><svg class="donut" viewBox="0 0 128 128" role="img" aria-label="${esc(centerLabel)}"><circle r="${R}" cx="64" cy="64" fill="none" stroke="#EEF2F7" stroke-width="${W}"/>${arcs}
+      <text x="64" y="62" text-anchor="middle" class="dv">${centerValue}</text><text x="64" y="80" text-anchor="middle" class="dl">${esc(centerLabel)}</text></svg>
+      <div class="legend">${segments.map(s => `<button type="button" ${act ? `data-act="${act}" data-key="${esc(s.key || s.label)}"` : ''}><span class="sw" style="background:${s.color}"></span><span class="grow">${esc(s.label)}</span><b>${s.count}</b><span class="faint pct">${total ? Math.round(s.count / total * 100) : 0}%</span></button>`).join('')}</div></div>`;
   };
-  K.options = (list, sel, placeholder) => `<option value="">${esc(placeholder || 'Select reason…')}</option>` + list.map(r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
-  K.copyBtn = (text) => `<button type="button" title="Copy" aria-label="Copy ${esc(text)}" data-act="copy" data-text="${esc(text)}">${K.icon('copy')}</button>`;
-  K.iim = (ref) => `<span class="iim">${esc(ref)}${K.copyBtn(ref)}</span>`;
+  K.progress = (pct, tone, label) => `<div class="prog"><div class="progBar"><i class="t-${tone}" style="width:${Math.max(0, Math.min(100, pct))}%"></i></div><span>${label}</span></div>`;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

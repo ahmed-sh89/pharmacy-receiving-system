@@ -26,7 +26,11 @@
     function emit(info) { listeners.forEach(fn => fn(state, info || {})); }
 
     const api = {
-      load() { state = read() || PFT.createSeedState(clock()); write(); return state; },
+      load() {
+        // Safe model versioning: older prototype schemas are discarded (namespaced keys only).
+        if (ls) Object.keys(ls).filter(k => k.startsWith(NS + 'state.') && k !== KEY).forEach(k => ls.removeItem(k));
+        state = read() || PFT.createSeedState(clock()); write(); return state;
+      },
       get state() { return state; },
       now: clock,
       /** Runs one domain operation atomically for the given account. */
