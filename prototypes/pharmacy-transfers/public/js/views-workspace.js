@@ -5,7 +5,7 @@
   const PFT = root.PFT, K = PFT.ui, esc = K.esc, I = K.icon, X = PFT.app;
   const { S, ui, me, myPid, fresh, act, fe, btn, trashBtn, A } = X;
   const reasonOpts = (sel, withDefer) => `<option value="">اختر السبب…</option>${withDefer ? `<option value="DEFER" ${sel === 'DEFER' ? 'selected' : ''}>${esc(PFT.DEFER.label)}</option>` : ''}${PFT.REASONS.map(r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}`;
-  const toField = (bind, val, hintId, scope) => `<label class="fld toFld"><span>TO Number</span><input class="input mono ${X.hasErr(scope, 'to') ? 'bad' : ''}" data-bind="${bind}" data-act-input="toLive" data-hint="${hintId}" value="${esc(val || '')}" placeholder="TO-000562491" autocomplete="off" spellcheck="false" dir="ltr">
+  const toField = (bind, val, hintId, scope) => `<label class="fld toFld"><span class="ar">رقم TO</span><input class="input mono ${X.hasErr(scope, 'to') ? 'bad' : ''}" data-bind="${bind}" data-act-input="toLive" data-hint="${hintId}" value="${esc(val || '')}" placeholder="TO-000562491" autocomplete="off" spellcheck="false" dir="ltr">
     <small class="hint" id="${hintId}">${K.ar('أدخل رقم TO كما هو في نظام ERP، مثل TO-000562491')}</small>${fe(scope, 'to')}</label>`;
 
   X.drawer = function () {
@@ -20,7 +20,7 @@
     if (req.cancelled) parts.push(`<div class="note gray">${I('x')}${K.ar(`ألغت الصيدلية الطالبة هذا الطلب في ${K.fmtDT(req.cancelled.at)}: ${PFT.reasonLabel(PFT.CANCEL_REASONS, req.cancelled.reason)}${req.cancelled.note ? ' — ' + req.cancelled.note : ''}`)}</div>`);
     if (req.origin === 'bulk') parts.push(`<div class="note purple">${I('layers')}${K.ar(`تحويل بتوجيه من المشرف ضمن الدفعة ${req.bulkId}. لا يمكن للصيدلية الطالبة إلغاؤه.`)}</div>`);
     if (isSupplier && !decided && !req.cancelled) parts.push(decisionWorkspace(req));
-    else parts.push(`<div class="sec"><h4>${I('box')}Items</h4>${X.lineDetail(row)}</div>`);
+    else parts.push(`<div class="sec"><h4>${I('box')}<span class="ar">الأصناف</span></h4>${X.lineDetail(row)}</div>`);
     if (isSupplier && decided && !req.cancelled) parts.push(supplierFollowUp(req, row));
     if ((req.admin || []).some(x => sup || x.type !== 'AUDIT') || sup) parts.push(adminSection(req, row, { isSupplier, sup }));
     if (t.shipments.length) parts.push(shipmentsSection(req, { isSupplier, isReq }));
@@ -29,7 +29,7 @@
     const pending = !decided && !req.cancelled;
     return `<div class="scrim${fresh('scrim')}" data-act="closeDrawer"></div><aside class="drawer${fresh('drawer-' + req.id)}" role="dialog" aria-label="Request ${req.id}">
       <div class="drawerHead"><div class="row gap"><h2 class="mono"><bdi dir="ltr">${req.id}</bdi></h2>${K.copyBtn(req.id)}${K.chip(row.status)}${row.partial ? K.chip('Partial', 'amber') : ''}${K.bulkTag(req)}${K.adminChip(row.admin)}<span class="grow"></span><button type="button" class="iconBtn" data-act="closeDrawer" aria-label="Close">${I('x')}</button></div>
-        <div class="route"><span class="faint">From</span>${K.pharm(row.to, true)}${I('arrow', 'routeArrow')}<span class="faint">To</span>${K.pharm(row.from, true)}<span class="grow"></span><span class="faint">Requested ${K.fmtDT(req.createdAt)}</span></div>${K.journey(row, true)}</div>
+        <div class="route">${K.route(row.to, row.from, 'big')}<span class="grow"></span><span class="faint ar">تاريخ الطلب ${K.fmtDT(req.createdAt)}</span></div>${K.journey(row, true)}</div>
       <div class="drawerBody">
         <div class="metrics">${metric('Requested', t.requested, 'navy')}${metric('Approved', decided ? t.approved : '—', 'green')}${metric('Transferred', t.shipped, 'purple')}${metric('Received', t.received, 'teal')}${metric('Rejected', decided ? t.rejected : '—', 'red')}${metric('Remaining', pending ? '—' : t.remaining, 'amber')}</div>
         ${row.supplier === 'Completed' && row.receiving !== 'Received' ? `<div class="note blue">${I('info')}${K.ar('أكملت الصيدلية المحوِّلة مهمتها بتسجيل رقم TO. الاستلام الفعلي يُتابع بشكل منفصل.')}</div>` : ''}
@@ -58,12 +58,12 @@
         ${err ? `<tr class="errRow"><td colspan="7">${fe(scope, l.id)}${fe(scope, l.code)}</td></tr>` : ''}`;
     }).join('');
     const rej = ui.forms['rejectAll-' + req.id];
-    return `<div class="workspace" data-anchor="decide"><div class="wsHead"><h3>${I('checks')}Approve &amp; Transfer</h3><span class="grow"></span>${btn('Approve All', 'approveAll', { cls: 'sm approveGhost', icon: 'check', data: { id: req.id } })}${btn('Reject All', 'formOpen', { cls: 'sm danger', icon: 'x', data: { key: 'rejectAll-' + req.id } })}</div>
+    return `<div class="workspace" data-anchor="decide"><div class="wsHead"><h3>${I('checks')}<span class="ar">مراجعة الطلب والتحويل</span></h3><span class="grow"></span>${btn('Approve All', 'approveAll', { cls: 'sm approveGhost', icon: 'check', data: { id: req.id } })}${btn('Reject All', 'formOpen', { cls: 'sm danger', icon: 'x', data: { key: 'rejectAll-' + req.id } })}</div>
       ${rej ? `<div class="inlineForm danger">${K.ar('رفض الطلب بالكامل. لا يحتاج الرفض الكامل إلى رقم TO.', 'b')}<div class="row gap"><select class="input sm ar" dir="rtl" data-bind="forms|rejectAll-${req.id}|reason" data-rr>${reasonOpts(rej.reason)}</select><input class="input sm ar grow" dir="rtl" data-bind="forms|rejectAll-${req.id}|note" value="${esc(rej.note || '')}" placeholder="${rej.reason === 'OTHER' ? 'اكتب السبب (مطلوب)' : 'ملاحظة (اختياري)'}">${btn('Reject Request', 'rejectAll', { cls: 'sm dangerFill', data: { id: req.id } })}${btn('Cancel', 'formClose', { cls: 'sm ghost', data: { key: 'rejectAll-' + req.id } })}</div>${fe('rej:' + req.id, 'rejectAll')}</div>` : ''}
       <table class="tbl ws"><thead><tr><th>Item Code</th><th>Item Name</th><th class="num">Stock</th><th class="num">Requested</th><th class="num">Transfer Qty</th><th class="num">Difference</th><th>Reason</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="wsFoot"><div class="grow"><b>${total}</b> <span class="faint">of ${PFT.sum(req.lines, l => l.requested)} units in this transfer</span>${total === 0 ? `<div class="hint">${K.ar(approvedAny ? 'لا توجد كمية في هذا التحويل الآن. سيتم حفظ القرار وتسجيل رقم TO لاحقاً للكمية المؤجلة.' : 'كمية التحويل صفر. لا يلزم رقم TO عند الرفض الكامل.')}</div>` : ''}</div>
+      <div class="wsFoot"><div class="grow"><b>${total}</b> <span class="faint ar">من ${PFT.sum(req.lines, l => l.requested)} وحدة في هذا التحويل</span>${total === 0 ? `<div class="hint">${K.ar(approvedAny ? 'لا توجد كمية في هذا التحويل الآن. سيتم حفظ القرار وتسجيل رقم TO لاحقاً للكمية المؤجلة.' : 'كمية التحويل صفر. لا يلزم رقم TO عند الرفض الكامل.')}</div>` : ''}</div>
         ${total > 0 ? toField(`dec|${req.id}|to`, d.to, 'toh-' + req.id, scope) : ''}
-        ${btn(total > 0 ? 'Confirm Transfer' : 'Confirm Decision', 'confirmTransfer', { cls: 'transfer', icon: total > 0 ? 'truck' : 'check', data: { id: req.id }, id: 'confirm-' + req.id })}</div>${fe(scope)}</div>`;
+        ${btn(total > 0 ? 'Confirm Transfer' : 'Confirm Decision', 'confirmTransfer', { cls: 'transfer', icon: total > 0 ? 'truck' : 'check', html: `<span class="btnAr">${total > 0 ? 'تأكيد التحويل وإرسال رقم TO' : (approvedAny ? 'حفظ القرار' : 'تأكيد الرفض')}</span>`, title: total > 0 ? 'Confirm Transfer' : 'Confirm Decision', data: { id: req.id }, id: 'confirm-' + req.id })}</div>${fe(scope)}</div>`;
   }
   A.approveAll = (el) => { const r = PFT.findRequest(S(), el.dataset.id); const d = ui.dec[r.id] = ui.dec[r.id] || { lines: {}, to: '' }; r.lines.forEach(l => { d.lines[l.id] = { t: String(l.requested), diff: '', note: '' }; }); };
   A.confirmTransfer = (el) => {
@@ -88,10 +88,10 @@
     const m = ui.more[req.id] = ui.more[req.id] || { q: {}, to: '' };
     const lines = req.lines.map(l => ({ l, mm: PFT.lineMetrics(s, req, l) })).filter(x => x.mm.remaining > 0);
     const cl = ui.forms['close-' + req.id];
-    return `<div class="workspace amberWs" data-anchor="more"><div class="wsHead"><h3>${I('truck')}Transfer Remaining Quantity</h3><span class="chip c-amber">${t.remaining} units remaining</span><span class="grow"></span>${btn('Close Remaining…', 'formOpen', { cls: 'sm danger', icon: 'x', data: { key: 'close-' + req.id } })}</div>
+    return `<div class="workspace amberWs" data-anchor="more"><div class="wsHead"><h3>${I('truck')}<span class="ar">تحويل الكمية المتبقية</span></h3><span class="chip c-amber ar">متبقٍ ${t.remaining} وحدة</span><span class="grow"></span>${btn('Close Remaining…', 'formOpen', { cls: 'sm danger', icon: 'x', data: { key: 'close-' + req.id } })}</div>
       ${K.ar('يمكن تسجيل أكثر من رقم TO لنفس الطلب (تحويل على دفعات). لا يمكن تجاوز الكمية المعتمدة المتبقية.', 'hint block')}
       <table class="tbl ws"><thead><tr><th>Item Code</th><th>Item Name</th><th class="num">Approved</th><th class="num">Transferred</th><th class="num">Remaining</th><th class="num">Transfer Now</th></tr></thead><tbody>
-      ${lines.map(({ l, mm }) => { const v = m.q[l.id] != null ? m.q[l.id] : String(mm.remaining); m.q[l.id] = v; return `<tr><td class="mono"><bdi dir="ltr">${l.code}</bdi></td><td>${esc(PFT.itemName(s, l.code))}${mm.instructed ? ' <span class="chip c-purple soft">Supervisor instruction</span>' : ''}</td><td class="num">${mm.approved}</td><td class="num">${mm.shipped}</td><td class="num"><b>${mm.remaining}</b></td>
+      ${lines.map(({ l, mm }) => { const v = m.q[l.id] != null ? m.q[l.id] : String(mm.remaining); m.q[l.id] = v; return `<tr><td class="mono"><bdi dir="ltr">${l.code}</bdi></td><td>${esc(PFT.itemName(s, l.code))}${mm.instructed ? ' <span class="chip c-purple soft ar">توجيه المشرف</span>' : ''}</td><td class="num">${mm.approved}</td><td class="num">${mm.shipped}</td><td class="num"><b>${mm.remaining}</b></td>
         <td class="num"><input class="input qty ${X.hasErr(scope, l.id) ? 'bad' : ''}" data-bind="more|${req.id}|q|${l.id}" value="${esc(v)}" inputmode="numeric" aria-label="Transfer now ${esc(PFT.itemName(s, l.code))}"></td></tr>${X.hasErr(scope, l.id) ? `<tr class="errRow"><td colspan="6">${fe(scope, l.id)}</td></tr>` : ''}`; }).join('')}</tbody></table>
       <div class="wsFoot"><span class="grow"></span>${toField(`more|${req.id}|to`, m.to, 'tom-' + req.id, scope)}${btn('Register TO', 'transferRemaining', { cls: 'transfer', icon: 'truck', data: { id: req.id } })}</div>${fe(scope)}
       ${cl ? `<div class="inlineForm danger">${K.ar('إغلاق الكمية المتبقية يعني أنها لن تُحوَّل. يُسجَّل السبب في السجل.', 'b')}<div class="row gap"><select class="input sm ar" dir="rtl" data-bind="forms|close-${req.id}|reason" data-rr>${reasonOpts(cl.reason)}</select><input class="input sm ar grow" dir="rtl" data-bind="forms|close-${req.id}|note" value="${esc(cl.note || '')}" placeholder="${cl.reason === 'OTHER' ? 'اكتب السبب (مطلوب)' : 'ملاحظة (اختياري)'}">${btn('Close Remaining', 'closeRemaining', { cls: 'sm dangerFill', data: { id: req.id } })}${btn('Cancel', 'formClose', { cls: 'sm ghost', data: { key: 'close-' + req.id } })}</div>${fe('close:' + req.id, 'close')}</div>` : ''}</div>`;
@@ -108,45 +108,47 @@
   A.closeRemaining = (el) => { const id = el.dataset.id, f = ui.forms['close-' + id] || {}; if (act('closeRemaining', { requestId: id, reason: f.reason, note: f.note }, ['تم إغلاق الكمية المتبقية', id, 'amber'], 'close:' + id)) delete ui.forms['close-' + id]; };
 
   /* ---------- TO shipments: driver tracking + receiving workspace ---------- */
+  /** V3 receiving: one big "استلمت كل الكمية" button; "استلمت كمية مختلفة" opens only the actual quantity per item
+   * plus an optional note. Either way the TO closes as "تم الاستلام" and any shortage shows as a small mark. */
   function shipmentsSection(req, who) {
     const s = S();
     const list = s.shipments.filter(x => x.requestId === req.id);
-    return `<div class="sec" data-anchor="receive"><h4>${I('truck')}Transfers (TO) · ${list.length}</h4>${list.map(sh => {
-      const st = PFT.shipmentStatus(sh), out = PFT.shipmentOutstanding(sh), canReceive = who.isReq && out > 0 && !sh.resolution;
-      const scope = 'rec:' + sh.id, r = ui.rec[sh.id] = ui.rec[sh.id] || {};
+    return `<div class="sec" data-anchor="receive"><h4>${I('truck')}<span class="ar">التحويلات برقم TO</span> · ${list.length}</h4>${list.map(sh => {
+      const out = PFT.shipmentOutstanding(sh), canReceive = who.isReq && out > 0, short = PFT.shipmentShort(sh);
+      const scope = 'rec:' + sh.id, r = ui.rec[sh.id] = ui.rec[sh.id] || {}, diffMode = !!r.__diff;
       const lines = sh.lines.map(l => {
         const o = PFT.shipmentLine(sh, l.lineId);
         const v = r[l.lineId] != null ? r[l.lineId] : String(o.outstanding);
-        const q = PFT.toQty(v);
-        const diff = canReceive ? (Number.isInteger(q) ? o.received + q - o.shipped : null) : o.received - o.shipped;
+        const oc = PFT.lineOutcome(s, sh, l, X.now());
         return `<tr><td class="mono"><bdi dir="ltr">${l.code}</bdi></td><td>${esc(PFT.itemName(s, l.code))}</td><td class="num">${o.shipped}</td>
-          <td class="num">${canReceive ? `${o.received ? `<small class="faint">${o.received} + </small>` : ''}<input class="input qty ${X.hasErr(scope, l.lineId) ? 'bad' : ''}" data-bind="rec|${sh.id}|${l.lineId}" data-rr value="${esc(v)}" inputmode="numeric" aria-label="Received ${esc(PFT.itemName(s, l.code))}">` : o.received}</td>
-          <td class="num"><span class="diff ${diff === 0 ? 'zero' : diff < 0 ? 'neg' : ''}">${diff == null ? '—' : diff}</span>${o.resolved ? `<small class="block faint">${o.resolved} documented</small>` : ''}</td></tr>${X.hasErr(scope, l.lineId) ? `<tr class="errRow"><td colspan="5">${fe(scope, l.lineId)}</td></tr>` : ''}`;
+          <td class="num">${canReceive && diffMode ? `<input class="input qty ${X.hasErr(scope, l.lineId) ? 'bad' : ''}" data-bind="rec|${sh.id}|${l.lineId}" value="${esc(v)}" inputmode="numeric" aria-label="الكمية المستلمة فعلياً ${esc(PFT.itemName(s, l.code))}">` : canReceive ? '<span class="faint">—</span>' : `${o.received}${o.resolved ? `<small class="block shortMark ar">أقل بـ ${o.resolved}</small>` : ''}`}</td>
+          <td>${oc ? X.outcomeChip(oc) + `<small class="block faint ar">بيع ${oc.sold} من ${oc.received}</small>` : '<span class="faint">—</span>'}</td></tr>${X.hasErr(scope, l.lineId) ? `<tr class="errRow"><td colspan="5">${fe(scope, l.lineId)}</td></tr>` : ''}`;
       }).join('');
-      const disc = who.isReq && sh.receipts.length && out > 0 && !sh.resolution;
-      const df = ui.forms['disc-' + sh.id] || {};
-      return `<div class="shipCard${fresh('sh-' + sh.id)}"><div class="shipHead">${K.toRef(sh.to)}${K.chip(st)}${K.chip(PFT.driverStatus(sh))}<span class="grow"></span><span class="faint">${K.fmtShort(sh.at)} · ${esc(sh.operator)}</span>
-        ${who.isSupplier && !sh.pickup && !sh.receipts.length ? btn('Mark as Picked Up', 'pickup', { cls: 'sm transferGhost', icon: 'truck', data: { id: sh.id } }) : ''}</div>
-        ${sh.pickup ? `<div class="hint">${I('truck')} Picked up ${K.fmtShort(sh.pickup.at)} · ${esc(sh.pickup.operator)}</div>` : ''}
-        <table class="tbl ws"><thead><tr><th>Item Code</th><th>Item Name</th><th class="num">Transferred</th><th class="num">Received</th><th class="num">Difference</th></tr></thead><tbody>${lines}</tbody></table>
-        ${canReceive ? `<div class="wsFoot"><span class="grow">${K.ar('أدخل الكمية المستلمة فعلياً. يمكن تأكيد استلام جزئي وتوثيق الفرق لاحقاً.', 'hint')}</span>${btn('Confirm Received', 'receive', { cls: 'ghost', icon: 'check', data: { id: sh.id } })}${btn('Receive All Items', 'receiveAll', { cls: 'receive', icon: 'checks', data: { id: sh.id }, id: 'recvAll-' + sh.id })}</div>${fe(scope)}` : ''}
-        ${disc ? `<div class="inlineForm warn">${K.ar(`يوجد فرق ${out} وحدة لم تُستلم. وثّق سبب الفرق لإغلاق التحويل، أو انتظر استلام الباقي.`, 'b')}<div class="row gap"><select class="input sm ar" dir="rtl" data-bind="forms|disc-${sh.id}|reason" data-rr><option value="">اختر السبب…</option>${PFT.DISCREPANCY_REASONS.map(x => `<option value="${x.id}" ${df.reason === x.id ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select><input class="input sm ar grow" dir="rtl" data-bind="forms|disc-${sh.id}|note" value="${esc(df.note || '')}" placeholder="${df.reason === 'OTHER' ? 'اكتب السبب (مطلوب)' : 'ملاحظة (اختياري)'}">${btn('Document Difference', 'resolveDisc', { cls: 'sm warnFill', data: { id: sh.id } })}</div>${fe('disc:' + sh.id, 'disc')}</div>` : ''}
-        ${sh.resolution ? `<div class="note gray">${I('flag')}${K.ar(`تم توثيق الفرق: ${PFT.reasonLabel(PFT.DISCREPANCY_REASONS, sh.resolution.reason)}${sh.resolution.note ? ' — ' + sh.resolution.note : ''}`)}</div>` : ''}</div>`;
+      return `<div class="shipCard${fresh('sh-' + sh.id)}"><div class="shipHead">${K.toRef(sh.to)}${out > 0 ? K.chip('Awaiting Delivery') : K.chip('Received')}${short ? `<span class="shortMark ar">استلام أقل بـ ${short}</span>` : ''}${K.chip(PFT.driverStatus(sh))}<span class="grow"></span><span class="faint">${K.fmtShort(sh.at)}</span>
+        ${who.isSupplier && !sh.pickup && out > 0 ? btn('Mark as Picked Up', 'pickup', { cls: 'sm transferGhost', icon: 'truck', data: { id: sh.id } }) : ''}</div>
+        <table class="tbl ws"><thead><tr><th>Item Code</th><th>Item Name</th><th class="num">Transferred</th><th class="num">Received</th><th>Benefit</th></tr></thead><tbody>${lines}</tbody></table>
+        ${canReceive && !diffMode ? `<div class="recvBox"><button type="button" class="btn receive big" data-act="receiveAll" data-id="${sh.id}" id="recvAll-${sh.id}">${I('checks')}<span class="btnTx"><span>استلمت كل الكمية</span><small>${out} وحدة · Received all</small></span></button>
+          <button type="button" class="btn ghost" data-act="recvDiff" data-id="${sh.id}" id="recvDiff-${sh.id}">${I('sliders')}<span class="btnAr">استلمت كمية مختلفة</span></button></div>` : ''}
+        ${canReceive && diffMode ? `<div class="inlineForm">${K.ar('اكتب الكمية التي وصلت فعلاً لكل صنف. سيُغلق التحويل كـ «تم الاستلام» ويظهر الفرق للمشرف.', 'b')}
+          <input class="input ar" dir="rtl" data-bind="rec|${sh.id}|__note" value="${esc(r.__note || '')}" placeholder="ملاحظة (اختياري)">
+          <div class="row gap">${btn('Cancel', 'recvDiffCancel', { cls: 'ghost', data: { id: sh.id } })}<span class="grow"></span><button type="button" class="btn receive" data-act="receive" data-id="${sh.id}" id="recvSave-${sh.id}">${I('check')}<span class="btnAr">تأكيد الاستلام بهذه الكميات</span></button></div></div>${fe(scope)}` : ''}
+        ${sh.resolution && sh.resolution.note ? `<div class="note gray">${I('flag')}${K.ar('ملاحظة الاستلام: ' + sh.resolution.note)}</div>` : ''}</div>`;
     }).join('')}</div>`;
   }
-  A.pickup = (el) => act('markPickedUp', { shipmentId: el.dataset.id }, ['تم تسجيل استلام السائق', 'تم إشعار الصيدلية الطالبة.', 'purple']);
+  A.pickup = (el) => act('markPickedUp', { shipmentId: el.dataset.id }, ['تم تسجيل استلام المندوب', 'تم إشعار الصيدلية الطالبة.', 'purple']);
+  A.recvDiff = (el) => { (ui.rec[el.dataset.id] = ui.rec[el.dataset.id] || {}).__diff = true; };
+  A.recvDiffCancel = (el) => { delete ui.rec[el.dataset.id]; };
   const doReceive = (id, all) => {
     if (ui.busy) return false;
     const sh = PFT.findShipment(S(), id), r = ui.rec[id] || {};
-    const lines = sh.lines.map(l => ({ lineId: l.lineId, qty: all || r[l.lineId] == null ? PFT.shipmentLine(sh, l.lineId).outstanding : r[l.lineId] }));
+    const lines = sh.lines.map(l => ({ lineId: l.lineId, qty: r[l.lineId] == null ? PFT.shipmentLine(sh, l.lineId).outstanding : r[l.lineId] }));
     ui.busy = true;
     try {
-      if (act('receiveTransfer', { shipmentId: id, lines }, () => [PFT.shipmentOutstanding(PFT.findShipment(S(), id)) ? 'تم تأكيد استلام جزئي' : 'تم تأكيد الاستلام', sh.to, 'teal'], 'rec:' + id)) delete ui.rec[id];
+      if (act('receiveShipment', all ? { shipmentId: id, mode: 'all' } : { shipmentId: id, mode: 'different', lines, note: r.__note }, (res) => [res.short ? `تم الاستلام · أقل بـ ${res.short}` : 'تم الاستلام', sh.to, 'teal'], 'rec:' + id)) delete ui.rec[id];
     } finally { ui.busy = false; }
   };
   A.receive = (el) => doReceive(el.dataset.id, false);
   A.receiveAll = (el) => doReceive(el.dataset.id, true);
-  A.resolveDisc = (el) => { const f = ui.forms['disc-' + el.dataset.id] || {}; if (act('resolveDiscrepancy', { shipmentId: el.dataset.id, reason: f.reason, note: f.note }, ['تم توثيق الفرق', '', 'amber'], 'disc:' + el.dataset.id)) delete ui.forms['disc-' + el.dataset.id]; };
 
   function cancelBox(req) {
     const f = ui.forms['cancel-' + req.id];

@@ -26,15 +26,17 @@ node prototypes/pharmacy-transfers/tests/e2e.cjs http://localhost:4317/ [screens
 ```
 
 ## Screens and links
-Top switch: **Pharmacy** (blue) / **Supervisor** (navy). Direct links: `<preview>/#supervisor`, `<preview>/#pharmacy-100`. Works on phones (☰ menu, card tables, cart sheet). A welcome hint appears on first open (ⓘ to reopen).
+Top switch: **Pharmacy** (blue) / **Supervisor** (navy). Direct links: `<preview>/#supervisor`, `<preview>/#pharmacy-001`. Works on phones (☰ menu, card tables, order-list sheet). A welcome hint appears on first open (ⓘ to reopen). The supervisor handoff pack (Arabic) is in `docs/`.
 
-## Demo walkthrough
-1. **Pharmacy 100** → Find Stock → search `1078456` (Panadol Extend). Add quantities up to Suggested Qty; the Mini Cart updates on the right. Search `Brufen` and add from another pharmacy.
-2. Review Cart → edit quantities → Submit to one pharmacy, or Submit All Requests.
-3. Switch account (top right) to the supplying pharmacy → bell or Incoming Transfers → open the request → adjust Transfer Qty, choose a reason for any difference, enter a TO Number (e.g. `TO-000570001`) → Confirm Transfer. Deferred quantities get another TO later. Mark as Picked Up is optional.
-4. Switch back to Pharmacy 100 → Outgoing Transfers → Confirm Transfer Received → receive all, or partially and document the difference.
-5. **Supervisor** → Overview (click KPIs or the donut), Transfers (expand a row → «إجراء إداري»), Pharmacies, Bulk Transfer (table editor or Excel import), Data Management (simulated updates and Transfer Policy).
-6. The reset icon (top right) restores the fictional seed.
+## Demo walkthrough (V3)
+1. Press **«ابدأ تجربة جديدة»** (top bar; ☰ menu on phones). All requests are cleared and Stock goes back to the original.
+2. Follow the yellow **«الآن»** banner:
+   - صيدلية 001 searches `1078456`, adds a quantity and opens «قائمة الطلب» → «إرسال الطلبات».
+   - The banner switches to the supplying pharmacy, which reviews, reduces or rejects (with a reason) and enters a TO (e.g. `TO-000570001`).
+   - Back at صيدلية 001: «استلمت كل الكمية» or «استلمت كمية مختلفة».
+   - Finally the supervisor sees the completed journey.
+3. **Supervisor**: Overview, Transfers («استلام أقل بـ n» marks, «إجراء إداري»), Pharmacies, **أثر التحويلات** (simulated sold-after-receipt, idle transfers, utilization, repeated shortages), Bulk Transfer, Data Management.
+4. The reset icon restores the full fictional demo data set (17 requests).
 
 ## Removing the prototype
 1. Delete the branch: `git push origin --delete prototype/pharmacy-transfers`.

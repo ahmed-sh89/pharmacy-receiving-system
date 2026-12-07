@@ -61,28 +61,29 @@
 
   /** Stable group accents per pharmacy code (cart groups, bulk pairs). */
   const ACC = ['#2F6FDB', '#0E8C98', '#7C4DE8', '#C27400', '#1F9D68', '#B4467B', '#4D6A9B', '#8C6D1F', '#2E8BC0', '#6B4E9B'];
-  K.accent = (p) => ACC[Math.max(0, ['100', '200', '300', '400', '500', '600', '700', '800', '900', '950'].indexOf(p.code)) % ACC.length];
-  K.pharm = (p, withName) => p ? `<span class="pharm" title="${esc(p.code + ' · ' + p.name)}"><span class="pcode">${esc(p.code)}</span>${withName ? `<span class="pname">${esc(p.name)}</span>` : ''}</span>` : '—';
+  K.accent = (p) => ACC[Math.max(0, ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010'].indexOf(p.code)) % ACC.length];
+  /** Pharmacies are shown as "صيدلية 001" (3-digit code only; no names or real company codes). */
+  K.pharm = (p) => p ? `<span class="pharm" dir="rtl" title="كود الصيدلية ${esc(p.code)}"><span class="pAr">صيدلية</span><bdi class="pcode" dir="ltr">${esc(p.code)}</bdi></span>` : '—';
 
 
   /** Arabic companions for the English UI (English stays the primary LTR label; Arabic is a small RTL subtitle). */
   K.AR = {
     // navigation + page titles
-    'Find Stock': 'البحث عن الأصناف', 'Transfer Cart': 'سلة التحويل', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
+    'Find Stock': 'البحث عن الأصناف', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
     'Transfer History': 'سجل التحويلات', 'Overview': 'نظرة عامة', 'Transfers': 'التحويلات', 'Pharmacies': 'الصيدليات', 'Bulk Transfer': 'التحويل الجماعي',
     'Data Management': 'إدارة البيانات', 'New Bulk Transfer': 'تحويل جماعي جديد', 'Review Bulk Transfer': 'مراجعة التحويل الجماعي',
     // KPIs
     'To Receive': 'بانتظار تأكيد الاستلام', 'Action Required': 'مطلوب إجراء', 'All Requests': 'كل الطلبات', 'Total Requests': 'إجمالي الطلبات', 'Total': 'الإجمالي',
     'Active Pharmacies': 'الصيدليات النشطة', 'Available Pharmacies': 'صيدليات متاحة', 'Fulfillment Rate': 'نسبة التلبية', 'Rejected / Partial': 'مرفوض / جزئي',
     'Requests Sent': 'طلبات مرسلة', 'Requests Received': 'طلبات واردة', 'Requests': 'الطلبات', 'Rows': 'الصفوف', 'Total Units': 'إجمالي الوحدات',
-    'Unique Items': 'عدد الأصناف', 'Your Stock': 'رصيدك', 'Your Sales (60 d)': 'مبيعاتك (60 يوم)', 'Pending': 'قيد الانتظار',
+    'Unique Items': 'عدد الأصناف', 'Measured Transfers': 'تحويلات تم قياسها', 'Fully Sold': 'مُباع بالكامل', 'Partly Sold': 'مُباع جزئياً', 'Not Moving': 'لم يتحرك', 'Utilization Rate': 'نسبة الاستفادة', 'Sold Since Receipt': 'المُباع بعد الاستلام', 'Days Since Receipt': 'أيام منذ الاستلام', 'Sold': 'المُباع', 'Benefit': 'الأثر بعد الاستلام', 'Times': 'عدد المرات', 'Short Units': 'وحدات ناقصة', 'Transfer Benefit': 'أثر التحويلات', 'Your Stock': 'رصيدك', 'Your Sales (60 d)': 'مبيعاتك (60 يوم)', 'Pending': 'قيد الانتظار',
     // statuses (request + receiving + driver)
     'Pending Transfer': 'بانتظار التحويل', 'Awaiting Delivery': 'بانتظار الاستلام', 'Completed': 'مكتمل', 'Rejected': 'مرفوض', 'Cancelled': 'ملغي',
-    'Not Transferred': 'لم يُحوَّل', 'Partially Received': 'استلام جزئي', 'Received': 'تم الاستلام', 'Received · Difference': 'استلام بفرق', 'Partial': 'جزئي', 'Pickup not recorded': 'لم يُسجَّل المندوب',
+    'Not Transferred': 'لم يُحوَّل', 'Partially Received': 'استلام جزئي', 'Received': 'تم الاستلام', 'Received · Difference': 'تم الاستلام', 'Partial': 'جزئي', 'Pickup not recorded': 'لم يُسجَّل المندوب',
     'Waiting for Driver': 'بانتظار المندوب', 'Picked Up by Driver': 'استلمه المندوب', 'Failed': 'فشل', 'Valid': 'صحيح',
     // table headers
     'Request': 'الطلب', 'Requested': 'المطلوب', 'Transferred': 'المحوَّل', 'TO Number': 'رقم TO', 'Status': 'الحالة', 'Receiving': 'الاستلام', 'Actions': 'الإجراءات',
-    'Date': 'التاريخ', 'From': 'من', 'To': 'إلى', 'Direction': 'الاتجاه', 'Pharmacy': 'الصيدلية', 'Requesting Pharmacy': 'الصيدلية الطالبة', 'Item': 'الصنف',
+    'Date': 'التاريخ', 'From': 'من', 'To': 'إلى', 'Direction': 'من ← إلى', 'Type': 'النوع', 'Pharmacy': 'الصيدلية', 'Requesting Pharmacy': 'الصيدلية الطالبة', 'Item': 'الصنف',
     'Item Code': 'كود الصنف', 'Item Name': 'اسم الصنف', 'Items': 'الأصناف', 'Stock': 'الرصيد', 'Source Stock': 'رصيد المصدر', 'Sales': 'المبيعات', 'Qty': 'الكمية',
     'Requested Qty': 'الكمية المطلوبة', 'Transfer Qty': 'كمية التحويل', 'Transferred Qty': 'الكمية المحوَّلة', 'Difference': 'الفرق', 'Reason': 'السبب',
     'Rejection Reason': 'سبب الرفض', 'Remaining': 'المتبقي', 'Suggested': 'المقترح', 'Suggested Qty': 'الكمية المقترحة', 'Units': 'الوحدات',
@@ -96,19 +97,20 @@
   };
 
   /** Arabic button labels (English kept as tooltip). */
-  K.BTN = { 'Cancel': 'إلغاء', 'Save Policy': 'حفظ السياسة', 'Open Details': 'فتح التفاصيل', 'Clear Cart': 'تفريغ السلة', 'Back to Edit': 'رجوع للتعديل', 'View all': 'عرض الكل',
+  K.BTN = { 'Cancel': 'إلغاء', 'Save Policy': 'حفظ السياسة', 'Open Details': 'فتح التفاصيل', 'Clear Cart': 'تفريغ القائمة', 'Back to Edit': 'رجوع للتعديل', 'View all': 'عرض الكل',
     'View Details': 'التفاصيل', 'Upload Stock': 'رفع الرصيد', 'Upload Sales': 'رفع المبيعات', 'Upload Combined File': 'رفع ملف موحد', 'Sync Now': 'مزامنة الآن',
-    'Submit Bulk Transfer': 'إرسال التحويل الجماعي', 'Review Cart': 'مراجعة السلة', 'Review': 'مراجعة', 'Reset Demo': 'إعادة ضبط التجربة', 'Reject Request': 'رفض الطلب',
+    'Submit Bulk Transfer': 'إرسال التحويل الجماعي', 'Review Cart': 'مراجعة قائمة الطلب', 'Review': 'مراجعة', 'Reset Demo': 'إعادة ضبط التجربة', 'Reject Request': 'رفض الطلب',
     'Reject All': 'رفض الكل', 'Register TO': 'تسجيل رقم TO', 'Receive All Items': 'استلام كل الأصناف', 'Print': 'طباعة', 'New Bulk Transfer': 'تحويل جماعي جديد',
     'Mark as Picked Up': 'تم الاستلام من المندوب', 'Keep': 'إبقاء', 'Find Stock': 'البحث عن الأصناف', 'Download Template': 'تحميل النموذج', 'Document Difference': 'توثيق الفرق',
     'Continue Searching': 'متابعة البحث', 'Confirm Transfer Received': 'تأكيد الاستلام', 'Confirm Received': 'تأكيد الاستلام', 'Close Remaining…': 'إغلاق المتبقي…',
     'Close Remaining': 'إغلاق المتبقي', 'Clear': 'مسح', 'Cancel Request…': 'إلغاء الطلب…', 'Cancel Request': 'إلغاء الطلب', 'Approve All': 'موافقة على الكل',
     'Apply to all rows': 'تطبيق على كل الصفوف', 'All Pharmacies': 'كل الصيدليات', 'All Batches': 'كل الدفعات', 'Add Row': 'إضافة صف', 'Open': 'فتح', 'View': 'عرض',
-    'Send Request': 'إرسال الطلب', 'Submit Request': 'إرسال الطلب', 'Add to Cart': 'أضف للسلة', 'Add': 'إضافة' };
+    'Send Request': 'إرسال الطلب', 'Submit Request': 'إرسال الطلب', 'Add to Cart': 'أضف لقائمة الطلب', 'Submit All': 'إرسال الطلبات', 'Submit': 'إرسال الطلب', 'Add': 'إضافة' };
   /** One-line Arabic hint per screen: what to do here. */
   K.HINT = {
-    'Find Stock': 'ابحث بكود الصنف أو اسمه، اختر الصيدلية التي لديها رصيد، ثم أضف الكمية إلى سلة التحويل.',
-    'Transfer Cart': 'راجع الكميات المجمّعة لكل صيدلية، ثم أرسل الطلب. يصل الطلب فوراً للصيدلية المحوِّلة.',
+    'Find Stock': 'ابحث بكود الصنف أو اسمه، اختر صيدلية لديها رصيد، أدخل الكمية واضغط +، ثم افتح «قائمة الطلب» واضغط «إرسال الطلبات».',
+    'Transfer Cart': 'راجع الكميات المجمّعة لكل صيدلية، ثم اضغط «إرسال الطلبات». يصل كل طلب فوراً للصيدلية المحوِّلة.',
+    'Transfer Benefit': 'هل استفادت الصيدلية من الكمية المحوَّلة؟ نقارن المبيعات بعد الاستلام بالكمية المستلمة بعد 14 و30 يوماً (بيانات مبيعات محاكاة).',
     'Incoming Transfers': 'طلبات من صيدليات أخرى تنتظر ردك: افتح الطلب، وافق أو ارفض، ثم سجّل رقم TO عند التحويل.',
     'Outgoing Transfers': 'طلباتك المرسلة مجمّعة حسب الصيدلية المحوِّلة. تابع مسار كل طلب، وعند وصول الأصناف اضغط «تأكيد الاستلام».',
     'Transfer History': 'كل التحويلات الواردة والصادرة مع إمكانية البحث والتصدير إلى Excel أو PDF.',
@@ -122,22 +124,32 @@
   };
   K.bi = (en, cls) => { const a = K.arOf(en); return a ? `<span class="bi ${cls || ''}"><span class="biAr" dir="rtl" lang="ar">${esc(a)}</span><small class="biEn">${esc(en)}</small></span>` : esc(en); };
 
-  /** Journey of a request: الطلب ← الموافقة/الرفض ← التحويل برقم TO ← الاستلام (current step highlighted). */
+  /** V3 journey in 3 steps: طلب ← تحويل ← استلام (current step highlighted). Rejection is a side status
+   * ("مرفوض: السبب"), never a separate step. The supplier reviews, reduces or rejects and enters the TO in one screen. */
   K.journey = (row, big) => {
-    const t = row.totals, req = row.req, steps = [['الطلب', 'done'], ['الموافقة', ''], ['التحويل', ''], ['الاستلام', '']];
+    const t = row.totals, req = row.req, steps = [['طلب', 'done'], ['تحويل', ''], ['استلام', '']];
     if (req.cancelled) steps[1] = ['ملغي', 'stop'];
     else if (req.lines.some(l => l.decision === 'pending')) steps[1][1] = 'cur';
     else if (t.approved === 0 || (t.shipped === 0 && t.remaining === 0)) steps[1] = ['مرفوض', 'stop'];
+    else if (t.shipped === 0) steps[1][1] = 'cur';
     else {
-      steps[1][1] = 'done';
-      if (t.shipped === 0) steps[2][1] = 'cur';
-      else {
-        steps[2][1] = t.remaining > 0 ? 'part' : 'done';
-        steps[3][1] = row.receiving === 'Received' ? (t.remaining > 0 ? 'part' : 'done') : 'cur';
-      }
+      steps[1][1] = t.remaining > 0 ? 'part' : 'done';
+      steps[2][1] = row.receiving === 'Received' ? (t.remaining > 0 ? 'part' : 'done') : 'cur';
     }
-    return `<ol class="journey ${big ? 'big' : ''}" dir="rtl" lang="ar" aria-label="مسار الطلب: الطلب، الموافقة، التحويل برقم TO، الاستلام">${steps.map(([l, st], i) => `<li class="js-${st || 'todo'}"><span class="jDot">${st === 'done' ? I('check') : st === 'stop' ? I('x') : i + 1}</span><span class="jLab">${K.ar(l)}</span></li>`).join('')}</ol>`;
+    return `<div class="jWrap"><ol class="journey ${big ? 'big' : ''}" dir="rtl" lang="ar" aria-label="مسار الطلب: طلب، تحويل برقم TO، استلام">${steps.map(([l, st], i) => `<li class="js-${st || 'todo'}"><span class="jDot">${st === 'done' ? I('check') : st === 'stop' ? I('x') : i + 1}</span><span class="jLab">${K.ar(l)}</span></li>`).join('')}</ol>${K.sideStatus(row)}</div>`;
   };
+  /** Side status for rejected or reduced items: "مرفوض: السبب" / "مرفوض جزئياً: السبب". */
+  K.sideStatus = (row) => {
+    const req = row.req;
+    if (req.cancelled) return `<div class="sideSt gray">${K.ar('ملغي: ' + PFT.reasonLabel(PFT.CANCEL_REASONS, req.cancelled.reason))}</div>`;
+    const rej = req.lines.filter(l => l.reason || (l.close && l.close.reason));
+    if (!rej.length || req.lines.some(l => l.decision === 'pending')) return '';
+    const reasons = [...new Set(rej.map(l => PFT.reasonLabel(PFT.REASONS, l.reason || l.close.reason)))].join('، ');
+    const all = row.totals.approved === 0 || (row.totals.shipped === 0 && row.totals.remaining === 0);
+    return `<div class="sideSt">${K.ar((all ? 'مرفوض: ' : 'مرفوض جزئياً: ') + reasons)}</div>`;
+  };
+  /** Direction of the items, from the sending to the receiving pharmacy (transfer headers only). */
+  K.route = (fromP, toP, cls) => `<span class="route2 ${cls || ''}" dir="rtl" lang="ar"><span class="rEnd"><small>من</small>${K.pharm(fromP)}</span><span class="rArrow" aria-label="إلى">←</span><span class="rEnd"><small>إلى</small>${K.pharm(toP)}</span></span>`;
 
   K.arOf = (en) => K.AR[String(en).trim()] || '';
   K.arSub = (en, cls) => { const a = K.arOf(en); return a ? `<small class="arSub ${cls || ''}" dir="rtl" lang="ar">${esc(a)}</small>` : ''; };

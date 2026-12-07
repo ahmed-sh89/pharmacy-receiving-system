@@ -19,15 +19,46 @@
         <button type="button" role="tab" class="sv ${sup ? 'on' : ''}" data-act="mode" data-key="supervisor" id="modeSupervisor" aria-selected="${sup}">${I('shield')}<span>Supervisor<small class="ar" dir="rtl">المشرف</small></span></button>
       </div>
       <div class="topSpacer"></div>
-      ${sup ? '' : `<div class="relative"><button type="button" class="acctBtn" data-act="menu" data-key="acct" aria-haspopup="true" aria-label="Switch pharmacy">${avatar(a)}<div class="grow"><small>Pharmacy</small><strong>${esc(a.label)}</strong></div>${I('down')}</button>
-        ${ui.menu === 'acct' ? `<div class="menu acctMenu${fresh('menu-acct')}" role="menu"><h6>Switch pharmacy</h6>${pharmAccounts.map(acc => { const n = PFT.unreadCount(S(), acc.id);
+      ${sup ? '' : `<div class="relative"><button type="button" class="acctBtn" data-act="menu" data-key="acct" aria-haspopup="true" aria-label="Switch pharmacy">${avatar(a)}<div class="grow"><small class="ar">أنت الآن</small><strong>${esc(a.label)}</strong></div>${I('down')}</button>
+        ${ui.menu === 'acct' ? `<div class="menu acctMenu${fresh('menu-acct')}" role="menu"><h6 class="ar">بدّل إلى صيدلية أخرى</h6>${pharmAccounts.map(acc => { const n = PFT.unreadCount(S(), acc.id);
           return `<button type="button" class="menuItem ${acc.id === a.id ? 'on' : ''}" data-act="switch" data-id="${acc.id}" role="menuitem">${avatar(acc)}<div class="grow"><strong>${esc(acc.label)}</strong></div>${n ? `<span class="dotCount" title="Unread">${n}</span>` : ''}</button>`; }).join('')}</div>` : ''}</div>`}
       <button type="button" class="iconBtn hideSm" data-act="sound" title="${ui.sound ? 'Sound on' : 'Sound off'}" aria-label="Notification sound ${ui.sound ? 'on' : 'off'}">${I(ui.sound ? 'sound' : 'mute')}</button>
       <div class="relative"><button type="button" class="iconBtn" data-act="menu" data-key="notif" id="bell" aria-label="Notifications (${unread} unread)">${I('bell')}${unread ? `<span class="badge${fresh('badge-' + a.id + '-' + unread)}">${unread}</span>` : ''}</button>${ui.menu === 'notif' ? notifPanel() : ''}</div>
-      <button type="button" class="iconBtn" data-act="modal" data-key="welcome" title="Help" aria-label="Help" id="helpBtn">${I('info')}</button>
+      <button type="button" class="btn sm freshBtn hideSm" data-act="modal" data-key="fresh" id="freshBtn" title="Start a new trial">${I('reset')}<span class="btnAr">ابدأ تجربة جديدة</span></button>
+      <button type="button" class="iconBtn" data-act="modal" data-key="welcome" title="مساعدة" aria-label="مساعدة" id="helpBtn">${I('info')}</button>
       <button type="button" class="iconBtn hideSm" data-act="modal" data-key="reset" title="Reset demo data" aria-label="Reset demo data">${I('reset')}</button></header>
-      <div class="modeBar ${sup ? 'sv' : 'ph'}">${sup ? `${I('shield')}<b>Supervisor Screen</b>${K.ar('شاشة المشرف — متابعة كل التحويلات في المنطقة والإجراءات الإدارية', 'modeAr')}`
-        : `${I('building')}<b>Pharmacy Screen · ${esc(a.label)}</b>${K.ar('شاشة الصيدلية — البحث عن الأصناف وطلب التحويل والاستلام', 'modeAr')}`}</div>`;
+      <div class="modeBar ${sup ? 'sv' : 'ph'}">${sup ? `${I('shield')}<b>Supervisor Screen</b>${K.ar('شاشة المشرف — متابعة كل التحويلات ومسارها وأثرها', 'modeAr')}`
+        : `${I('building')}<b>Pharmacy Screen · ${esc(a.label)}</b>${K.ar('شاشة الصيدلية — اطلب صنفاً، حوِّل، أو أكّد الاستلام', 'modeAr')}`}</div>${guideBar()}`;
+  }
+
+  /** Transfer direction line inside a notification (sending → receiving pharmacy). */
+  const nRoute = (n) => { const r = n.requestId && S().requests.find(x => x.id === n.requestId); return r ? K.route(PFT.pharmacy(S(), r.toId), PFT.pharmacy(S(), r.fromId), 'sm nRoute') : ''; };
+
+  /** V3 guidance banner: states the next step of the current trial (requester → supplier → receipt → supervisor). */
+  function guideBar() {
+    const s = S(), a = me(), g = s.meta.guide && s.requests.find(r => r.id === s.meta.guide);
+    const bar = (step, text, go) => `<div class="guideBar" id="guideBar" role="status">${step ? `<span class="gStep ar">الخطوة ${step} من 4</span>` : ''}${K.ar(text, 'gText')}${go || ''}<button type="button" class="iconBtn sm gClose" data-act="guideClose" aria-label="إخفاء">${I('x')}</button></div>`;
+    const go = (label, data) => `<button type="button" class="btn sm primary gGo" data-act="guideGo" ${Object.keys(data).map(k => `data-${k}="${esc(data[k])}"`).join(' ')}><span class="btnAr">${label}</span>${I('arrow')}</button>`;
+    if (!g) {
+      if (!s.meta.trial || s.requests.length) return '';
+      return a.id === 'A001' ? bar(1, 'الآن: أنت صيدلية 001. ابحث عن صنف، أدخل الكمية من صيدلية لديها رصيد، ثم افتح «قائمة الطلب» واضغط «إرسال الطلبات».', '')
+        : bar(1, 'الآن: ابدأ من صيدلية 001: ابحث عن صنف واطلبه.', go('بدّل إلى صيدلية 001', { acc: 'A001', view: 'find' }));
+    }
+    const row = PFT.requestRow(s, g), sup = row.to, req = row.from, supAcc = 'A' + sup.code, reqAcc = 'A' + req.code;
+    if (g.cancelled) return bar(null, `تم إلغاء الطلب ${g.id}. يمكنك بدء طلب جديد أو «ابدأ تجربة جديدة».`, '');
+    if (g.lines.some(l => l.decision === 'pending')) return a.id === supAcc
+      ? bar(2, `الآن: أنت الصيدلية المحوِّلة. راجع الطلب ${g.id}: اترك الكمية أو خفّضها أو ارفض مع السبب، ثم سجّل رقم TO.`, go('افتح الطلب', { view: 'incoming', req: g.id }))
+      : bar(2, `تم إرسال ${g.id}. الآن: بدّل إلى صيدلية ${sup.code} لمراجعة الطلب وتسجيل رقم TO.`, go(`بدّل إلى صيدلية ${sup.code}`, { acc: supAcc, view: 'incoming', req: g.id }));
+    if (row.receiveAction) return a.id === reqAcc
+      ? bar(3, `الآن: وصلت الأصناف؟ افتح الطلب ${g.id} واضغط «استلمت كل الكمية» أو «استلمت كمية مختلفة».`, go('افتح الطلب', { view: 'outgoing', req: g.id, focus: 'receive' }))
+      : bar(3, `تم التحويل برقم ${row.tos.join('، ')}. الآن: بدّل إلى صيدلية ${req.code} لتأكيد الاستلام.`, go(`بدّل إلى صيدلية ${req.code}`, { acc: reqAcc, view: 'outgoing', req: g.id, focus: 'receive' }));
+    if (row.totals.remaining > 0) return a.id === supAcc
+      ? bar(2, `الآن: سجّل رقم TO للكمية المتبقية (${row.totals.remaining}) في الطلب ${g.id}.`, go('افتح الطلب', { view: 'incoming', req: g.id }))
+      : bar(2, `بقيت كمية مؤجلة في ${g.id}. بدّل إلى صيدلية ${sup.code} لتحويلها.`, go(`بدّل إلى صيدلية ${sup.code}`, { acc: supAcc, view: 'incoming', req: g.id }));
+    const rejected = row.status === 'Rejected';
+    return a.id === 'SUP'
+      ? bar(null, rejected ? `اكتملت الرحلة: الطلب ${g.id} مرفوض مع السبب. افتح «التحويلات» لرؤية المسار.` : `اكتملت الرحلة: ${g.id} من طلب إلى استلام. الأثر (هل بيعت الكمية؟) يظهر في «أثر التحويلات» بعد 14 يوماً.`, go('افتح الطلب', { view: 'transfers', req: g.id }))
+      : bar(4, rejected ? `الطلب ${g.id} مرفوض. الآن: بدّل إلى شاشة المشرف لرؤية السبب والمسار.` : `تم الاستلام. الآن: بدّل إلى شاشة المشرف لرؤية مسار الطلب وأي فرق في الكمية.`, go('بدّل إلى شاشة المشرف', { acc: 'SUP', view: 'transfers', req: g.id }));
   }
 
   const N_ICON = { NEW_REQUEST: ['inbox', 'blue'], TRANSFERRED: ['truck', 'purple'], PARTIAL: ['truck', 'amber'], APPROVED_LATER: ['check', 'green'], REJECTED: ['x', 'red'],
@@ -35,10 +66,10 @@
   function notifPanel() {
     const all = PFT.notificationsFor(S(), ui.account), list = ui.notifTab === 'unread' ? all.filter(n => !n.read) : all;
     const unread = all.filter(n => !n.read).length;
-    return `<div class="menu notifPanel${fresh('menu-notif')}" role="dialog" aria-label="Notifications"><div class="notifHead"><h3>Notifications</h3><span class="grow"></span>${unread ? `<button type="button" class="btn xs ghost" data-act="readAll">Mark all read</button>` : ''}</div>
-      <div class="notifTabs">${X.seg('notifTab', [['all', `All · ${all.length}`], ['unread', `Unread · ${unread}`]], ui.notifTab)}</div>
+    return `<div class="menu notifPanel${fresh('menu-notif')}" role="dialog" aria-label="Notifications"><div class="notifHead"><h3 class="ar">الإشعارات</h3><span class="grow"></span>${unread ? `<button type="button" class="btn xs ghost ar" data-act="readAll">تعليم الكل كمقروء</button>` : ''}</div>
+      <div class="notifTabs">${X.seg('notifTab', [['all', `الكل · ${all.length}`], ['unread', `غير مقروء · ${unread}`]], ui.notifTab)}</div>
       <div class="notifList">${list.length ? list.map(n => { const ic = N_ICON[n.type] || ['bell', 'blue'];
-        return `<button type="button" class="nItem ${n.read ? '' : 'unread'}" data-act="openNotif" data-id="${n.id}"><span class="nIcon t-${ic[1]}">${I(ic[0])}</span><div class="grow">${K.ar(n.title, 't')}${K.ar(n.body, 'b')}<div class="w">${K.ar(K.agoAr(n.at, X.now()))}</div></div>${n.read ? '' : '<span class="unreadDot" aria-label="Unread"></span>'}</button>`; }).join('')
+        return `<button type="button" class="nItem ${n.read ? '' : 'unread'}" data-act="openNotif" data-id="${n.id}"><span class="nIcon t-${ic[1]}">${I(ic[0])}</span><div class="grow">${K.ar(n.title, 't')}${nRoute(n)}${K.ar(n.body, 'b')}<div class="w">${K.ar(K.agoAr(n.at, X.now()))}</div></div>${n.read ? '' : '<span class="unreadDot" aria-label="Unread"></span>'}</button>`; }).join('')
         : `<div class="empty">${I('bell')}${K.ar(ui.notifTab === 'unread' ? 'لا توجد إشعارات غير مقروءة.' : 'لا توجد إشعارات.')}</div>`}</div></div>`;
   }
 
@@ -48,13 +79,13 @@
     const item = (key, icon, label, count, tone) => `<button type="button" class="navItem ${v === key ? 'on' : ''}" data-act="nav" data-key="${key}" id="nav-${key}">${I(icon)}<span class="grow navLab">${K.arOf(label) ? `<span class="navAr" dir="rtl" lang="ar">${K.arOf(label)}</span><small class="navEn">${label}</small>` : label}</span>${count ? `<span class="navCount t-${tone || 'blue'}" data-count="nav-${key}">${count}</span>` : ''}</button>`;
     let html;
     if (isSup()) {
-      html = `<h5>Supervisor</h5>${item('overview', 'grid', 'Overview')}${item('transfers', 'list', 'Transfers')}${item('pharmacies', 'building', 'Pharmacies')}${item('bulk', 'layers', 'Bulk Transfer')}${item('data', 'db', 'Data Management', PFT.isStale(s, X.now()) ? '!' : '', 'red')}`;
+      html = `<h5>Supervisor</h5>${item('overview', 'grid', 'Overview')}${item('transfers', 'list', 'Transfers')}${item('pharmacies', 'building', 'Pharmacies')}${item('benefit', 'pulse', 'Transfer Benefit')}${item('bulk', 'layers', 'Bulk Transfer')}${item('data', 'db', 'Data Management', PFT.isStale(s, X.now()) ? '!' : '', 'red')}`;
     } else {
       const c = PFT.counters(s, ui.account);
       html = `<h5>Pharmacy Transfers</h5>${item('find', 'search', 'Find Stock')}${item('cart', 'cart', 'Transfer Cart', c.cart, 'blue')}${item('incoming', 'inbox', 'Incoming Transfers', c.incoming, 'amber')}${item('outgoing', 'send', 'Outgoing Transfers', c.outgoing, 'teal')}${item('history', 'history', 'Transfer History')}`;
     }
     const st = PFT.isStale(s, X.now());
-    return `${ui.navOpen ? '<div class="navScrim" data-act="navToggle"></div>' : ''}<nav class="side ${ui.navOpen ? 'open' : ''}" aria-label="Transfers navigation">${html}<div class="sideFoot"><strong>Central Demo Region</strong><span>Stock ${K.fmtShort(s.stockData.snapshotAt)}${st ? ' · <b class="negTxt">Stale</b>' : ''}</span><span>Sales: last ${s.salesData.period.days} days</span><span>Policy: ${s.policy.coverDays} d · min ${s.policy.minUnits}</span></div></nav>`;
+    return `${ui.navOpen ? '<div class="navScrim" data-act="navToggle"></div>' : ''}<nav class="side ${ui.navOpen ? 'open' : ''}" aria-label="Transfers navigation">${html}<button type="button" class="btn sm freshBtn sideFresh" data-act="modal" data-key="fresh">${I('reset')}<span class="btnAr">ابدأ تجربة جديدة</span></button><div class="sideFoot ar"><strong>منطقة تجريبية</strong><span>الرصيد: ${K.fmtShort(s.stockData.snapshotAt)}${st ? ' · <b class="negTxt">قديم</b>' : ''}</span><span>المبيعات: آخر ${s.salesData.period.days} يوماً</span><span>التغطية: ${s.policy.coverDays} يوماً · حد أدنى ${s.policy.minUnits}</span></div></nav>`;
   }
 
   /* ---------- modals ---------- */
@@ -64,13 +95,18 @@
     let title, body, actions;
     if (ui.modal === 'welcome') {
       return `<div class="modalScrim${fresh('modal')}"><div class="modal welcome${fresh('modal2-welcome')}" role="dialog" aria-label="Welcome"><div class="wHead"><img src="assets/pharmflow-mark.svg" alt=""><div><h3 class="ar">تحويل الأصناف بين الصيدليات</h3><span class="faint">PharmFlow · نموذج تجريبي ببيانات وهمية</span></div></div>
-        ${K.ar('رحلة الصنف في 4 خطوات:', 'block wText b')}
-        <ol class="journey big wJourney" dir="rtl" lang="ar"><li class="js-done"><span class="jDot">1</span><span class="jLab">${K.ar('صيدلية تطلب الصنف')}</span></li><li class="js-done"><span class="jDot">2</span><span class="jLab">${K.ar('الصيدلية المحوِّلة توافق أو ترفض')}</span></li><li class="js-done"><span class="jDot">3</span><span class="jLab">${K.ar('تحويل برقم TO')}</span></li><li class="js-done"><span class="jDot">4</span><span class="jLab">${K.ar('تأكيد الاستلام')}</span></li></ol>
-        <div class="wChoices"><button type="button" class="wChoice ph" data-act="welcomeGo" data-key="pharmacy" id="welcomePharmacy">${I('building')}<b class="ar">شاشة الصيدلية</b>${K.ar('ابحث عن صنف واطلبه، رد على الطلبات الواردة، وأكّد الاستلام.', 'block')}</button>
-          <button type="button" class="wChoice sv" data-act="welcomeGo" data-key="supervisor" id="welcomeSupervisor">${I('shield')}<b class="ar">شاشة المشرف</b>${K.ar('تابع كل تحويلات المنطقة ومسار كل طلب، ووجّه تحويلات جماعية.', 'block')}</button></div>
+        ${K.ar('رحلة الصنف في 3 خطوات:', 'block wText b')}
+        <ol class="journey big wJourney" dir="rtl" lang="ar"><li class="js-done"><span class="jDot">1</span><span class="jLab">${K.ar('طلب: صيدلية تطلب الصنف')}</span></li><li class="js-done"><span class="jDot">2</span><span class="jLab">${K.ar('تحويل: الصيدلية المحوِّلة تراجع وتسجّل رقم TO')}</span></li><li class="js-done"><span class="jDot">3</span><span class="jLab">${K.ar('استلام: تأكيد الكمية التي وصلت')}</span></li></ol>
+        ${K.ar('للتجربة من البداية اضغط «ابدأ تجربة جديدة» واتبع شريط «الآن».', 'block hint')}
+        <div class="wChoices"><button type="button" class="wChoice ph" data-act="welcomeGo" data-key="pharmacy" id="welcomePharmacy">${I('building')}<b class="ar">شاشة الصيدلية</b>${K.ar('اطلب صنفاً، راجع الطلبات الواردة وسجّل رقم TO، وأكّد الاستلام.', 'block')}</button>
+          <button type="button" class="wChoice sv" data-act="welcomeGo" data-key="supervisor" id="welcomeSupervisor">${I('shield')}<b class="ar">شاشة المشرف</b>${K.ar('تابع مسار كل طلب، النقص في الاستلام، وهل بيعت الكميات المحوَّلة.', 'block')}</button></div>
         ${K.ar('يمكنك التبديل بين الشاشتين من الزر أعلى الصفحة في أي وقت.', 'block hint')}</div></div>`;
     }
-    if (ui.modal === 'reset') {
+    if (ui.modal === 'fresh') {
+      title = 'ابدأ تجربة جديدة؟';
+      body = `${K.ar('سيتم حذف كل الطلبات والتحويلات والإشعارات والتحويلات الجماعية، وإرجاع الرصيد كما كان في البداية. بعدها سيرشدك شريط «الآن» خطوة بخطوة: طلب ← تحويل ← استلام ← شاشة المشرف.')}<p class="faint mt8 ar">لا يؤثر هذا إلا على بيانات النموذج في هذا المتصفح.</p>`;
+      actions = `${btn('Cancel', 'modalClose', { cls: 'ghost' })}${btn('', 'doFresh', { cls: 'primary', icon: 'reset', id: 'doFresh', html: '<span class="btnAr">نعم، ابدأ من جديد</span>' })}`;
+    } else if (ui.modal === 'reset') {
       title = 'Reset demo data?';
       body = `${K.ar('سيتم استرجاع بيانات العرض التجريبية الأصلية لكل الحسابات وحذف كل ما تم في هذا المتصفح فقط.')}<p class="faint mt8">Only browser keys under <span class="mono">${esc(PFT.STORAGE_NAMESPACE)}</span> are removed.</p>`;
       actions = `${btn('Cancel', 'modalClose', { cls: 'ghost' })}${btn('Reset Demo', 'doReset', { cls: 'dangerFill', icon: 'reset', id: 'doReset' })}`;
@@ -170,8 +206,16 @@
     modal: (el) => { ui.modal = el.dataset.key; ui.menu = null; },
     modalClose: () => { if (ui.modal === 'welcome') { ui.welcomed = true; X.persistUi(); } ui.modal = null; },
     modalBg: (el, ev) => { if (ev.target !== el) return false; ui.modal = null; },
+    doFresh: () => {
+      store.freshTrial(); Object.assign(ui, { modal: null, drawer: null, dec: {}, more: {}, rec: {}, admin: {}, forms: {}, err: {}, q: '', product: null, qty: {}, bulk: null, bulkView: null, phDetail: null, policy: null, views: {}, inc: {}, out: {}, hist: {}, navOpen: false });
+      ui.sup = { period: '30' };
+      switchTo('A001', true); setView('find');
+      toast('بدأت تجربة جديدة', 'أنت الآن صيدلية 001. اتبع شريط «الآن».', 'blue');
+    },
+    guideGo: (el) => { const d = el.dataset; if (d.acc) switchTo(d.acc, true); if (d.view) setView(d.view); if (d.req) { ui.drawer = d.req; ui.drawerFocus = d.focus || null; } ui.navOpen = false; },
+    guideClose: () => store.mutate(st => { st.meta.guide = null; st.meta.trial = false; }),
     doReset: () => {
-      store.reset(); Object.assign(ui, { modal: null, drawer: null, dec: {}, more: {}, rec: {}, admin: {}, forms: {}, err: {}, q: '', product: null, qty: {}, bulk: null, bulkView: null, phDetail: null, policy: null, account: 'A100', views: {}, inc: {}, out: {}, hist: {} });
+      store.reset(); Object.assign(ui, { modal: null, drawer: null, dec: {}, more: {}, rec: {}, admin: {}, forms: {}, err: {}, q: '', product: null, qty: {}, bulk: null, bulkView: null, phDetail: null, policy: null, account: 'A001', views: {}, inc: {}, out: {}, hist: {} });
       ui.sup = { period: '30' }; X.persistUi();
       toast('تمت إعادة ضبط بيانات العرض', 'تم استرجاع البيانات التجريبية الأصلية.', 'blue');
     },

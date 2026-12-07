@@ -50,6 +50,12 @@
         write();
         emit({ op: 'reset' });
       },
+      /** "ابدأ تجربة جديدة": clears every request, TO, notification and bulk batch (prototype namespace only). */
+      freshTrial() {
+        state = PFT.createEmptyState(clock());
+        write();
+        emit({ op: 'freshTrial' });
+      },
       reloadFromStorage() { const s = read(); if (s) { state = s; emit({ op: 'external' }); } },
       subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       getUi() { try { return JSON.parse((ls && ls.getItem(UI_KEY)) || '{}'); } catch (e) { return {}; } },

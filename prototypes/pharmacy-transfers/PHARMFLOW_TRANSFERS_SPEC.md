@@ -37,6 +37,21 @@ This document belongs to the prototype only. It does not change PharmFlow checkp
 - Welcome modal is shorter, in Arabic, and shows the 4-step journey.
 - Checked with no clipping or overflow at 1280×720, 1366×768, 1422×800 and 1600×900 (≈ 100%, 90%, 80% zoom), and on mobile 390×844.
 
+## 3c. V3 — final supervisor link (owner-approved change set, 7 Dec 2026)
+1. "Transfer Cart" is now «قائمة الطلب» everywhere (mobile bar «قائمة الطلب (n)», submit «إرسال الطلبات»).
+2. Flow shown in 3 steps, طلب ← تحويل ← استلام. The supplier reviews, reduces or rejects and enters the TO in one screen. Rejection is a side status «مرفوض: السبب» (`K.journey`, `K.sideStatus`).
+3. «ابدأ تجربة جديدة» (with confirmation) clears requests, TOs, notifications and bulk batches, and restores the original Stock (`PFT.createEmptyState`, `store.freshTrial`). The «الآن» banner (`guideBar`) states the next step and switches to the right screen: requester → supplier → receipt → supervisor.
+4. Pharmacies are 3-digit codes «صيدلية 001…010» (internal ids P001/A001). No names, no real company codes. Schema bumped to v6, so old browser data is discarded.
+5. Simple receiving (`PFT.receiveShipment`): «استلمت كل الكمية», or «استلمت كمية مختلفة» (actual quantity plus an optional note). Either way the TO closes as received; the actual received quantity counts. A shortage shows as «استلام أقل بـ n», and the supervisor is notified. There is no dispute workflow (legacy `receiveTransfer` and `resolveDiscrepancy` stay in the domain but are not used by the UI).
+6. Benefit measurement (`outcomes.js`, simulated sales):
+   - Sold since receipt is compared with received, classified at 14 and 30 days as مُباع بالكامل, مُباع جزئياً or لم يتحرك (before 14 days: قيد القياس).
+   - The supervisor screen «أثر التحويلات» shows idle transfers, utilization per pharmacy (sold ÷ received) and a repeated-shortage report.
+   - At request time a coverage warning appears when the order-list quantity exceeds the requester's need for the cover days (warning only, never blocks).
+   - The real version needs periodic sales data, and the result is approximate.
+7. Direction header «من صيدلية ← إلى صيدلية» (`K.route`) on transfer headers only: Incoming and Outgoing, the drawer, history, the supervisor register, overview, bulk review and notifications. There is no arrow on item rows. It turns vertical on narrow mobile.
+
+Handoff pack (Arabic) in `docs/`: 01 one-page guide, 02 technology-independent spec V3, 03 proposed data tables (SharePoint Lists / Excel), 04 how to reuse the ideas in the current dashboard (minimal and stronger paths, plus a ready AI prompt).
+
 ## 4. Pharmacy workflow
 **Find Stock.** The search field is the dominant element (code, barcode or name). Compact KPIs: Your Stock, Your Sales, Available Pharmacies. Table: Pharmacy · Stock · Sales (period) · Suggested Qty · Requested Qty · Add. Movement, reserved, badges, bars and Action Required cards were removed. Missing sales shows a warning and no recommendation; Add is disabled when Suggested is 0.
 
@@ -102,8 +117,8 @@ Separate Stock Data and Sales Data cards (last update, snapshot/period, records,
 - Not implemented (out of prototype scope): server persistence, real authorization, ERP verification of TO numbers, email delivery, Handheld layout, multi-region supervisors.
 
 ## 13. Test results (7 December 2026)
-- `node --test prototypes/pharmacy-transfers/tests/domain.test.cjs` → **23/23 pass** (seed coherence, search, policy formula, missing sales, strict cumulative Suggested, idempotent per-supplier submit, policy revalidation, TO rule, combined approval, split TOs, closure, optional pickup, receiving and discrepancy, admin actions and permissions, instruction decline, review and internal audit, bulk validation and creation, fulfillment rate, data updates without double deduction, history/export selector, atomic store and namespaced reset, isolation scan).
-- `node prototypes/pharmacy-transfers/tests/e2e.cjs <url>` → **31/31 pass**: points 1–30 at 1366×768 (point 18 also asserts no clipped Outgoing buttons/chips, Arabic labels and the journey stepper) plus point 31 on mobile 390×844 (welcome hint, ☰ menu, switch, card tables, full-screen details, cart sheet, no overflow on 10 screens). Desktop flow (one consolidated flow across pharmacy, supplier and supervisor accounts; no horizontal overflow on all 10 screens; all requests same-origin; no blocked requests; no console errors).
+- `node --test prototypes/pharmacy-transfers/tests/domain.test.cjs` → **24/24 pass** (V3 adds simple receiving with shortage mark and benefit measurement; seed coherence, search, policy formula, missing sales, strict cumulative Suggested, idempotent per-supplier submit, policy revalidation, TO rule, combined approval, split TOs, closure, optional pickup, receiving and discrepancy, admin actions and permissions, instruction decline, review and internal audit, bulk validation and creation, fulfillment rate, data updates without double deduction, history/export selector, atomic store and namespaced reset, isolation scan).
+- `node prototypes/pharmacy-transfers/tests/e2e.cjs <url>` → **32/32 pass** (V3: point 17 simple receiving, point 32 guided fresh trial end to end): points 1–30 at 1366×768 (point 18 also asserts no clipped Outgoing buttons/chips, Arabic labels and the journey stepper) plus point 31 on mobile 390×844 (welcome hint, ☰ menu, switch, card tables, full-screen details, cart sheet, no overflow on 10 screens). Desktop flow (one consolidated flow across pharmacy, supplier and supervisor accounts; no horizontal overflow on all 10 screens; all requests same-origin; no blocked requests; no console errors).
 - Main PharmFlow build (`npx vite build`) unchanged; `tests/security-source-hardening.test.cjs` and `tests/startup-staging-build.test.cjs` pass.
 
 ## 14. Next action

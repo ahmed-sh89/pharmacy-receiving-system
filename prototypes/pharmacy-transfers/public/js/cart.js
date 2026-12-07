@@ -51,7 +51,7 @@
   PFT.setCartQty = (state, ctx, { requesterId, lineId, qty }) => {
     PFT.requirePharmacy(state, ctx, requesterId);
     const cart = PFT.ensureCart(state, requesterId);
-    const line = cart.lines.find(l => l.id === lineId) || PFT.fail('NOT_FOUND', 'السطر غير موجود في السلة.');
+    const line = cart.lines.find(l => l.id === lineId) || PFT.fail('NOT_FOUND', 'السطر غير موجود في قائمة الطلب.');
     const { sup, calc } = checkPair(state, requesterId, line.supplierId, line.code);
     const n = PFT.toQty(qty);
     if (!Number.isInteger(n) || n < 1) PFT.fail('INVALID_QTY', 'أدخل كمية صحيحة لا تقل عن 1.', lineId);
@@ -120,9 +120,9 @@
     const prior = state.requests.filter(r => r.sourceDraftId === draftId && (r.supplierScope === scope));
     if (prior.length) return { duplicate: true, requests: prior.map(r => r.id) };
     const cart = PFT.ensureCart(state, requesterId);
-    if (cart.draftId !== draftId) PFT.fail('STALE_DRAFT', 'تم تعديل السلة. راجعها ثم أرسل مرة أخرى.');
+    if (cart.draftId !== draftId) PFT.fail('STALE_DRAFT', 'تم تعديل قائمة الطلب. راجعها ثم أرسل مرة أخرى.');
     const lines = cart.lines.filter(l => !supplierId || l.supplierId === supplierId);
-    if (!lines.length) PFT.fail('EMPTY_CART', 'السلة فارغة.');
+    if (!lines.length) PFT.fail('EMPTY_CART', 'قائمة الطلب فارغة.');
     lines.forEach(l => {
       const max = PFT.cartLineMax(state, requesterId, l.supplierId, l.code);
       if (l.qty > max) PFT.fail('OVER_SUGGESTED', `${PFT.itemName(state, l.code)} من صيدلية ${PFT.pLabel(state, l.supplierId)}: الحد الأقصى الحالي ${max}. عدّل الكمية قبل الإرسال.`, l.id);

@@ -52,7 +52,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.deepEqual(kp, ['Your Stock', 'Your Sales (60 d)', 'Available Pharmacies']);
   assert.equal(await page.locator('text=/Reserved|Movement|Action Required/').count(), 0);
   ok(2, 'Find Stock table has exactly Pharmacy · Stock · Sales · Suggested · Requested · Add with 3 compact KPIs');
-  const rows = await S(() => PFT.stockRows(PFT.app.S(), 'P100', '1078456').map(r => ({ id: r.pharmacy.id, s: r.suggested })));
+  const rows = await S(() => PFT.stockRows(PFT.app.S(), 'P001', '1078456').map(r => ({ id: r.pharmacy.id, s: r.suggested })));
   const zero = rows.find(r => r.s === 0), big = rows.filter(r => r.s >= 3)[0];
   if (zero) assert.equal(await page.locator(`[data-act="addCart"][data-sup="${zero.id}"]`).isDisabled(), true);
   ok(3, `Add is disabled where Suggested Qty is 0${zero ? ' (' + zero.id + ')' : ''}`);
@@ -64,7 +64,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   ok(4, 'typing over the maximum shows an inline Arabic RTL error and disables Add');
   await page.fill(`[id="rq-${key}"]`, String(big.s - 1));
   await click(`[id="add-${key}"]`);
-  assert.match(await lastToast(), /تمت الإضافة إلى السلة/);
+  assert.match(await lastToast(), /تمت الإضافة إلى قائمة الطلب/);
   await page.fill(`[id="rq-${key}"]`, '2');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(80);
@@ -81,10 +81,10 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await search('Mounjaro');
   const mj = await S(() => PFT.app.ui.product);
   assert.equal(mj, '1087456');
-  assert.equal(await page.locator('[data-act="addCart"][data-sup="P900"]').isDisabled(), true);
+  assert.equal(await page.locator('[data-act="addCart"][data-sup="P009"]').isDisabled(), true);
   assert.ok(await page.locator('.fieldWarn').count() >= 1);
   ok(7, 'missing Sales data: warning shown, no recommendation, Add disabled');
-  const brufen = await S(() => PFT.stockRows(PFT.app.S(), 'P100', '1023654').find(r => r.suggested >= 2 && r.pharmacy.id !== 'P200'));
+  const brufen = await S(() => PFT.stockRows(PFT.app.S(), 'P001', '1023654').find(r => r.suggested >= 2 && r.pharmacy.id !== 'P002'));
   await search('Brufen');
   await page.fill(`[id="rq-1023654|${brufen.pharmacy.id}"]`, '2');
   await click(`[id="add-1023654|${brufen.pharmacy.id}"]`);
@@ -93,7 +93,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await click('[data-act="nav"][data-key="cart"].primary');
   assert.deepEqual(await page.locator('.kpis .kLabel').allInnerTexts(), ['Pharmacies', 'Unique Items', 'Total Units']);
   assert.equal(await page.locator('.group').count(), 2);
-  const panLine = await S((sup) => PFT.app.S().carts.P100.lines.find(l => l.supplierId === sup && l.code === '1078456').id, big.id);
+  const panLine = await S((sup) => PFT.app.S().carts.P001.lines.find(l => l.supplierId === sup && l.code === '1078456').id, big.id);
   const cartLine = () => page.locator(`[data-act-change="cartQty"][data-id="${panLine}"]`);
   await cartLine().fill('999'); await cartLine().press('Tab'); await page.waitForTimeout(120);
   assert.match(await page.locator('.fieldErr').first().innerText(), /الحد الأقصى المتاح/);
@@ -107,10 +107,10 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await click('#submitAll');
   await page.waitForTimeout(80);
   assert.equal(await page.locator('#nav-outgoing.on').count(), 1, 'after final submit the user lands on Outgoing');
-  const myReqs = await S(() => PFT.app.S().requests.filter(r => r.fromId === 'P100' && r.createdAt > new Date(Date.now() - 600000).toISOString()).map(r => ({ id: r.id, sup: r.toId })));
+  const myReqs = await S(() => PFT.app.S().requests.filter(r => r.fromId === 'P001' && r.createdAt > new Date(Date.now() - 600000).toISOString()).map(r => ({ id: r.id, sup: r.toId })));
   assert.equal(myReqs.length, 2);
   ok(9, `per-pharmacy and Submit All create one request per supplier (${myReqs.map(r => r.id).join(', ')})`);
-  const counters = await S(() => PFT.counters(PFT.app.S(), 'A100'));
+  const counters = await S(() => PFT.counters(PFT.app.S(), 'A001'));
   assert.equal(await page.locator('#nav-incoming .navCount').innerText(), String(counters.incoming));
   assert.equal(await page.locator('.side h5').count(), 1);
   assert.equal(await page.locator('text=Action Required').count(), 0, 'no Action Required section');
@@ -133,7 +133,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await shot('03-approve-transfer');
   await closeDrawer();
   // Pharmacy 100's earlier incoming request TR-000124 from Pharmacy 500: partial with Other reason, then split TOs
-  await as('A100');
+  await as('A001');
   await nav('incoming');
   await openReq('TR-000124');
   const lines124 = await S(() => PFT.app.S().requests.find(r => r.id === 'TR-000124').lines.map(l => ({ id: l.id, q: l.requested })));
@@ -161,7 +161,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(await S(() => PFT.supplierStatus(PFT.app.S(), PFT.app.S().requests.find(r => r.id === 'TR-000124'))), 'Completed');
   ok(14, 'deferred quantity sent later under a second TO (split shipment); supplier task Completed');
   await click('[data-act="pickup"]');
-  assert.match(await lastToast(), /استلام السائق/);
+  assert.match(await lastToast(), /استلام المندوب/);
   assert.ok(await page.locator('.drawer .chip[data-en="Picked Up by Driver"]').count() >= 1);
   ok(15, 'optional driver tracking: Mark as Picked Up records time/operator and notifies in Arabic');
   await shot('04-split-tos-driver');
@@ -180,7 +180,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await closeDrawer();
 
   /* ---------- requester: receiving per TO ---------- */
-  await as('A500');
+  await as('A005');
   await nav('outgoing');
   assert.ok(await page.locator('text=Confirm Received').count() >= 1);
   // Outgoing layout: nothing clipped, Arabic companions present (owner feedback 07 Dec).
@@ -200,18 +200,20 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.ok(await page.locator('.btnTx > span:text-is("تأكيد الاستلام")').count() >= 1, 'Arabic action button');
   await openReq('TR-000124', 'receive');
   const sh1 = await S(() => PFT.app.S().shipments.find(s => s.to === 'TO-000570001'));
+  assert.ok(await page.locator(`#recvAll-${sh1.id}`).isVisible(), 'big "استلمت كل الكمية" button');
+  await click(`#recvDiff-${sh1.id}`);
   const recInput = page.locator(`[data-bind="rec|${sh1.id}|${sh1.lines[0].lineId}"]`);
   await recInput.fill(String(sh1.lines[0].qty - 1)); await recInput.press('Tab'); await page.waitForTimeout(100);
-  await click(`[data-act="receive"][data-id="${sh1.id}"]`);
-  assert.match(await lastToast(), /استلام جزئي/);
-  await page.selectOption(`[data-bind="forms|disc-${sh1.id}|reason"]`, 'COUNT_ERROR'); await page.waitForTimeout(60);
-  await click(`[data-act="resolveDisc"][data-id="${sh1.id}"]`);
-  assert.match(await lastToast(), /تم توثيق الفرق/);
+  await page.fill(`[data-bind="rec|${sh1.id}|__note"]`, 'عبوة ناقصة'); await page.waitForTimeout(60);
+  await click(`#recvSave-${sh1.id}`);
+  assert.match(await lastToast(), /تم الاستلام · أقل بـ 1/);
+  assert.equal(await S((id) => PFT.shipmentOutstanding(PFT.app.S().shipments.find(s => s.id === id)), sh1.id), 0, 'TO closes as received');
+  assert.ok(await page.locator('.drawer .shortMark:text-is("استلام أقل بـ 1")').count() >= 1, 'shortage mark');
   const sh2 = await S(() => PFT.app.S().shipments.find(s => s.to === 'TO-000570002'));
   await click(`#recvAll-${sh2.id}`);
-  assert.match(await lastToast(), /تم تأكيد الاستلام/);
+  assert.match(await lastToast(), /^تم الاستلام/);
   assert.equal(await S(() => PFT.overallStatus(PFT.app.S(), PFT.app.S().requests.find(r => r.id === 'TR-000124'))), 'Completed');
-  ok(17, 'receiving per TO: partial confirmation, discrepancy documented, Receive All Items');
+  ok(17, 'simple receiving: "استلمت كل الكمية" or "استلمت كمية مختلفة" (qty + note) closes the TO with a shortage mark');
   await shot('05-receiving');
   await closeDrawer();
   await nav('outgoing');
@@ -221,12 +223,12 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
 
   /* ---------- history + exports ---------- */
   await nav('history');
-  await page.fill('[data-bind="hist|A500|search"]', 'TO-000570002'); await page.waitForTimeout(300);
+  await page.fill('[data-bind="hist|A005|search"]', 'TO-000570002'); await page.waitForTimeout(300);
   assert.equal(await page.locator('tbody tr[data-act="toggle"]').count(), 1);
   await click('tbody tr[data-act="toggle"]');
   assert.equal(await page.locator('.detailRow').count(), 1);
-  await page.fill('[data-bind="hist|A500|search"]', ''); await page.waitForTimeout(300);
-  await click('[data-path="hist|A500|direction"][data-v="Outgoing"]');
+  await page.fill('[data-bind="hist|A005|search"]', ''); await page.waitForTimeout(300);
+  await click('[data-path="hist|A005|direction"][data-v="Outgoing"]');
   const outRows = await page.locator('tbody tr[data-act="toggle"]').count();
   const [dl] = await Promise.all([page.waitForEvent('download'), click('[data-act="export"][data-scope="history"][data-fmt="xlsx"]')]);
   assert.match(dl.suggestedFilename(), /^PharmFlow_Transfer_History_By_Transfer_.*\.xlsx$/);
@@ -234,7 +236,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await click('[data-act="export"][data-scope="history"][data-fmt="print"]'); await page.waitForTimeout(150);
   assert.equal(await S(() => window.__printed), 1);
   assert.equal(await S(() => document.querySelectorAll('#printArea tbody tr').length), outRows, 'print rows = visible rows');
-  await click('[data-path="hist|A500|mode"][data-v="item"]');
+  await click('[data-path="hist|A005|mode"][data-v="item"]');
   assert.match(await page.locator('.card .tbl thead').last().innerText(), /ITEM CODE/);
   ok(19, `History: unified search (TO), expandable rows, direction filter, By Item mode, Excel/Print = same ${outRows} rows`);
   await shot('07-history');
@@ -287,16 +289,16 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await nav('pharmacies');
   assert.match(await page.locator('.tbl thead').innerText(), /PHARMACY[\s\S]*REQUESTS SENT[\s\S]*REQUESTS RECEIVED[\s\S]*PENDING[\s\S]*FULFILLMENT RATE/);
   assert.ok(await page.locator('text=N/A').count() >= 1);
-  await click('[data-act="phOpen"][data-id="P300"]');
+  await click('[data-act="phOpen"][data-id="P003"]');
   await page.fill('[data-bind="phSearch"]', 'Panadol'); await page.waitForTimeout(300);
-  assert.ok(await page.locator('text=Rejected Items & Reasons').count() === 1);
+  assert.ok(await page.locator('h3:text-is("الأصناف المرفوضة وأسبابها")').count() === 1);
   ok(24, 'Pharmacies: Fulfillment Rate (N/A when none); detail with rejected items, donut and Stock & Sales search');
   await shot('10-pharmacy-detail');
 
   /* ---------- bulk ---------- */
   await nav('bulk');
   await click('#bulkNew');
-  const src = await S(() => PFT.regionPharmacies(PFT.app.S(), 'R-C').map(p => ({ p: p.code, c: PFT.policyCalc(PFT.app.S(), p.id, '1023654') })).filter(x => x.c && x.c.suggested >= 2 && x.p !== '100' && x.p !== '200')[0].p);
+  const src = await S(() => PFT.regionPharmacies(PFT.app.S(), 'R-C').map(p => ({ p: p.code, c: PFT.policyCalc(PFT.app.S(), p.id, '1023654') })).filter(x => x.c && x.c.suggested >= 2 && x.p !== '001' && x.p !== '002')[0].p);
   await page.selectOption('[data-bind="bulk|rows|0|code"]', '1023654'); await page.waitForTimeout(40);
   await page.selectOption('[data-bind="bulk|rows|0|from"]', src); await page.waitForTimeout(40);
   await page.selectOption('[data-bind="bulk|rows|0|to"]', src); await page.waitForTimeout(40);
@@ -307,12 +309,12 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await click('#bulkReviewBtn');
   assert.match(await lastToast(), /يوجد أخطاء في الدفعة/);
   assert.ok(await page.locator('.bulkTbl .fieldErr').count() >= 1);
-  await page.selectOption('[data-bind="bulk|fill"]', '100');
+  await page.selectOption('[data-bind="bulk|fill"]', '001');
   await click('[data-act="bulkFill"]');
   await click('#bulkAdd');
   assert.equal(await page.locator('.bulkTbl tbody tr:not(.errRow)').count(), 3);
   await click('[data-act="bulkDel"][data-i="2"]');
-  await page.selectOption('[data-bind="bulk|rows|1|to"]', '200'); await page.waitForTimeout(60);
+  await page.selectOption('[data-bind="bulk|rows|1|to"]', '002'); await page.waitForTimeout(60);
   await click('#bulkReviewBtn');
   assert.equal(await page.locator('.group').count(), 2, 'one-to-many: two pairs');
   await shot('11-bulk-review');
@@ -321,7 +323,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(await S((x) => PFT.app.store.run('createBulk', 'SUP', { draftId: x.d, rows: x.rows }).duplicate, draft), true, 'repeat submit is ignored');
   assert.equal(await S(() => PFT.app.S().bulks.length), 2, 'idempotent submission');
   assert.match(await page.innerText('.pageHead'), /BT-00002/);
-  assert.match(await page.innerText('.main'), /Operational completion[\s\S]*Fulfillment/);
+  assert.match(await page.innerText('.main'), /الإنجاز التشغيلي[\s\S]*التلبية/);
   ok(25, 'Bulk: green Add / red Delete rows, destination fill, full validation, review, BT-00002 with progress');
   await shot('12-bulk-detail');
   await nav('bulk');
@@ -347,10 +349,10 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(await page.locator('.chip[data-en="Failed"]').count(), 1);
   ok(27, 'Data Management: simulated update failure keeps last snapshot; success logged in Update History');
   await shot('13-data-management');
-  await as('A100');
+  await as('A001');
   await nav('find');
   await search('1078456');
-  const r2 = await S(() => PFT.stockRows(PFT.app.S(), 'P100', '1078456').find(r => r.canAdd >= 2));
+  const r2 = await S(() => PFT.stockRows(PFT.app.S(), 'P001', '1078456').find(r => r.canAdd >= 2));
   await page.fill(`[id="rq-1078456|${r2.pharmacy.id}"]`, String(r2.canAdd));
   await click(`[id="add-1078456|${r2.pharmacy.id}"]`);
   await as('SUP');
@@ -362,7 +364,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await click('#confirmPolicy');
   assert.match(await lastToast(), /تم حفظ سياسة التحويل/);
   assert.ok(await page.locator('text=Policy History').count() === 1);
-  await as('A100');
+  await as('A001');
   await nav('cart');
   assert.match(await page.locator('.note.danger').innerText(), /يتجاوز الكمية المقترحة الحالية/);
   assert.equal(await page.locator('#submitAll').isDisabled(), true);
@@ -373,10 +375,10 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await click('#bell');
   await click('.notifTabs [data-v="unread"]');
   if (await page.locator('[data-act="readAll"]').count()) await click('[data-act="readAll"]');
-  assert.equal(await S(() => PFT.unreadCount(PFT.app.S(), 'A100')), 0);
+  assert.equal(await S(() => PFT.unreadCount(PFT.app.S(), 'A001')), 0);
   ok(29, 'notification panel: All / Unread, Mark all read, Arabic relative time');
   await page.keyboard.press('Escape');
-  for (const [acc, views] of [['A100', ['find', 'cart', 'incoming', 'outgoing', 'history']], ['SUP', ['overview', 'transfers', 'pharmacies', 'bulk', 'data']]]) {
+  for (const [acc, views] of [['A001', ['find', 'cart', 'incoming', 'outgoing', 'history']], ['SUP', ['overview', 'transfers', 'pharmacies', 'benefit', 'bulk', 'data']]]) {
     await as(acc);
     for (const v of views) { await nav(v); await noOverflow(acc + ':' + v); }
   }
@@ -384,7 +386,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await page.evaluate(() => localStorage.setItem('OTHER_APP_KEY', 'keep'));
   await click('#doReset');
   const after = await S(() => ({ keep: localStorage.getItem('OTHER_APP_KEY'), n: PFT.app.S().requests.length }));
-  assert.deepEqual(after, { keep: 'keep', n: 13 });
+  assert.deepEqual(after, { keep: 'keep', n: 17 });
   const blocked = await S(() => window.__PFT_BLOCKED_REQUESTS__.length);
   assert.deepEqual([...origins], [new URL(base).origin]);
   assert.equal(blocked, 0);
@@ -400,7 +402,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.match(await m.innerText('.modeBar'), /Supervisor Screen/);
   const mOverflow = async (label) => { const o = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(o <= 0, 'mobile overflow on ' + label + ': ' + o); };
   const mNav = async (k) => { await m.click('.burger'); await m.waitForTimeout(250); await m.click('#nav-' + k); await m.waitForTimeout(200); await mOverflow(k); };
-  for (const k of ['overview', 'transfers', 'pharmacies', 'bulk', 'data']) await mNav(k);
+  for (const k of ['overview', 'transfers', 'pharmacies', 'benefit', 'bulk', 'data']) await mNav(k);
   await m.click('#modePharmacy'); await m.waitForTimeout(150);
   for (const k of ['find', 'cart', 'incoming', 'outgoing', 'history']) await mNav(k);
   await mNav('incoming');
@@ -413,6 +415,47 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(await m.locator('#miniCart').count(), 1, 'mini cart opens as a bottom sheet');
   ok(31, 'mobile 390×844: welcome hint, burger menu, Supervisor/Pharmacy switch, card tables, full-screen details, cart sheet, no overflow on 10 screens');
   if (shots) { await m.screenshot({ path: `${shots}/15-mobile-cart-sheet.png` }); }
+
+  /* ---------- V3 guided trial: "ابدأ تجربة جديدة" + next-step banner, end to end ---------- */
+  const g = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
+  g.on('pageerror', e => errors.push('trial ' + e.message));
+  const gc = async (sel) => { await g.locator(sel).first().click(); await g.waitForTimeout(120); };
+  const gs = (fn, arg) => g.evaluate(fn, arg);
+  const guide = async () => (await g.locator('#guideBar').innerText()).replace(/\s+/g, ' ');
+  await g.goto(base); await g.waitForSelector('.modal.welcome'); await gc('#welcomePharmacy');
+  await gc('#freshBtn'); await gc('#doFresh');
+  assert.deepEqual(await gs(() => ({ r: PFT.app.S().requests.length, s: PFT.app.S().shipments.length, n: PFT.app.S().notifications.length, b: PFT.app.S().bulks.length })), { r: 0, s: 0, n: 0, b: 0 }, 'fresh trial clears everything');
+  assert.equal(await gs(() => JSON.stringify(PFT.app.S().stockData.records) === JSON.stringify(PFT.createSeedState().stockData.records)), true, 'stock restored to the original');
+  assert.match(await guide(), /الخطوة 1 من 4/);
+  await g.fill('#q', '1078456'); await g.waitForTimeout(350);
+  const sup = await gs(() => PFT.stockRows(PFT.app.S(), 'P001', '1078456').find(r => r.canAdd >= 3).pharmacy);
+  await g.fill(`[id="rq-1078456|${sup.id}"]`, '3'); await gc(`[id="add-1078456|${sup.id}"]`);
+  assert.ok(await g.locator('.coverNote').count() === 1, 'coverage need shown at request time');
+  await gc('#nav-cart'); await gc('#submitAll');
+  const reqId = await gs(() => PFT.app.S().meta.guide);
+  assert.match(await guide(), new RegExp(`الخطوة 2 من 4.*بدّل إلى صيدلية ${sup.code}`));
+  await gc('#guideBar .gGo');
+  assert.equal(await gs(() => PFT.app.ui.account), 'A' + sup.code, 'banner switches to the supplier');
+  assert.equal(await g.locator('.drawer').count(), 1, 'banner opens the request');
+  assert.equal(await g.locator('.drawer .journey li').count(), 3, '3-step journey');
+  await g.fill(`[data-bind="dec|${reqId}|to"]`, 'TO-000999001'); await g.waitForTimeout(80);
+  await gc(`#confirm-${reqId}`);
+  assert.match(await guide(), /الخطوة 3 من 4.*بدّل إلى صيدلية 001/);
+  await g.keyboard.press('Escape'); await gc('#guideBar .gGo');
+  assert.equal(await gs(() => PFT.app.ui.account), 'A001');
+  const shId = await gs((id) => PFT.app.S().shipments.find(s => s.requestId === id).id, reqId);
+  await gc(`#recvAll-${shId}`);
+  assert.match(await guide(), /الخطوة 4 من 4.*شاشة المشرف/);
+  await g.keyboard.press('Escape'); await gc('#guideBar .gGo');
+  assert.equal(await gs(() => PFT.app.ui.account), 'SUP');
+  assert.match(await guide(), /اكتملت الرحلة/);
+  assert.equal(await g.locator('.drawer .journey li.js-done').count(), 3, 'supervisor sees the completed journey');
+  assert.ok(await g.locator('.drawer .route2').count() >= 1, 'direction من ← إلى in the transfer header');
+  await g.keyboard.press('Escape'); await gc('#nav-benefit');
+  assert.ok(await g.locator('#idleCard').count() === 1 && await g.locator('#shortCard').count() === 1, 'benefit screen: idle transfers + repeated shortages');
+  ok(32, 'guided trial: "ابدأ تجربة جديدة" clears requests/TOs/notifications and restores Stock; the «الآن» banner walks requester → supplier → receipt → supervisor; 3-step journey; benefit screen');
+  if (shots) await g.screenshot({ path: `${shots}/16-trial-supervisor.png` });
+  assert.deepEqual(errors, []);
   await browser.close();
   console.log(results.join('\n'));
 })().catch(e => { console.log(results.join('\n')); console.error('FAIL', e); process.exit(1); });

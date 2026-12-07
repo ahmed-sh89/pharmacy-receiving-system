@@ -10,20 +10,20 @@
 
   const saved = store.getUi();
   const ui = {
-    account: saved.account && PFT.account(S(), saved.account) ? saved.account : 'A100',
-    lastPharmacy: saved.lastPharmacy && PFT.account(S(), saved.lastPharmacy) ? saved.lastPharmacy : 'A100',
+    account: saved.account && PFT.account(S(), saved.account) ? saved.account : 'A001',
+    lastPharmacy: saved.lastPharmacy && PFT.account(S(), saved.lastPharmacy) ? saved.lastPharmacy : 'A001',
     welcomed: !!saved.welcomed, navOpen: false, mcMobile: false,
     views: saved.views || {}, sound: !!saved.sound, miniCart: saved.miniCart !== false,
     q: '', product: null, qty: {}, err: {}, expanded: {}, drawer: null, menu: null, modal: null, notifTab: 'all',
     forms: {}, dec: {}, more: {}, rec: {}, admin: {}, inc: {}, out: {}, hist: {}, sup: { period: '30' }, phDetail: null, phSearch: '',
     bulk: null, bulkView: null, policy: null, policyItem: '1078456', busy: false
   };
-  /* Direct links: #supervisor opens the Supervisor screen, #pharmacy (or #pharmacy-300) a Pharmacy screen. */
+  /* Direct links: #supervisor opens the Supervisor screen, #pharmacy (or #pharmacy-003) a Pharmacy screen. */
   const fromHash = () => {
     const h = String(root.location.hash || '').toLowerCase();
     if (h === '#supervisor') return 'SUP';
     const m = h.match(/^#pharmacy(?:-(\d+))?$/);
-    if (m) { const id = m[1] ? 'A' + m[1] : (ui.account !== 'SUP' ? ui.account : ui.lastPharmacy); return PFT.account(S(), id) ? id : 'A100'; }
+    if (m) { const id = m[1] ? 'A' + m[1] : (ui.account !== 'SUP' ? ui.account : ui.lastPharmacy); return PFT.account(S(), id) ? id : 'A001'; }
     return null;
   };
   const hashAcc = fromHash();
@@ -69,7 +69,7 @@
     const icon = { green: 'check', red: 'alert', amber: 'alert', blue: 'info', purple: 'truck', teal: 'box', bell: 'bell' }[tone] || 'check';
     t.innerHTML = `<span class="tIcon">${I(icon)}</span><div class="grow">${K.ar(title, 'tTitle')}${body ? `<div class="tBody">${K.ar(body)}</div>` : ''}</div>`;
     toastBox.appendChild(t);
-    while (toastBox.children.length > 4) toastBox.firstChild.remove();
+    while (toastBox.children.length > 2) toastBox.firstChild.remove();
     if (tone === 'bell') beep();
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 220); }, tone === 'red' ? 5600 : 3600);
   }
@@ -106,7 +106,7 @@
   const trashBtn = (act, data, label) => `<button type="button" class="trash" data-act="${act}" ${Object.keys(data).map(k => `data-${k}="${esc(data[k])}"`).join(' ')} title="${esc(label || 'Remove')}" aria-label="${esc(label || 'Remove')}">${I('trash')}</button>`;
   const seg = (bind, options, val) => `<div class="seg" role="group">${options.map(([v, l]) => `<button type="button" class="${String(val) === String(v) ? 'on' : ''}" data-act="setVal" data-path="${bind}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
   const pharmOptions = (val, ph, exclude) => `<option value="">${esc(ph || 'كل الصيدليات')}</option>` + PFT.regionPharmacies(S(), me().regionId).filter(p => p.id !== exclude)
-    .map(p => `<option value="${p.id}" ${p.id === val ? 'selected' : ''}>${esc(p.code)} · ${esc(p.name)}</option>`).join('');
+    .map(p => `<option value="${p.id}" ${p.id === val ? 'selected' : ''}>صيدلية ${esc(p.code)}</option>`).join('');
   const statusOptions = (val, list) => `<option value="">كل الحالات</option>` + (list || PFT.STATUSES).map(s => `<option value="${esc(s)}" ${s === val ? 'selected' : ''}>${esc(K.arOf(s) || s)}</option>`).join('');
   const empty = (title, body, icon) => `<div class="empty">${I(icon || 'info')}<strong>${esc(title)}</strong>${body ? `<span>${body}</span>` : ''}</div>`;
   const rowsOf = () => PFT.visibleRequests(S(), ui.account).map(r => PFT.requestRow(S(), r));

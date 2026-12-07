@@ -88,7 +88,7 @@
   A.bulkTemplate = () => {
     loadXlsx().then(XLSX => {
       const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.aoa_to_sheet([HEAD, ['1078456', '700', '100', 4, ''], ['1023654', '700', '100', 2, ''], ['1054872', '900', '200', 3, '']]);
+      const ws = XLSX.utils.aoa_to_sheet([HEAD, ['1078456', '007', '001', 4, ''], ['1023654', '007', '001', 2, ''], ['1054872', '009', '002', 3, '']]);
       ws['!cols'] = HEAD.map(() => ({ wch: 16 }));
       ['A2', 'A3', 'A4', 'B2', 'B3', 'B4', 'C2', 'C3', 'C4'].forEach(c => { if (ws[c]) ws[c].t = 's'; });
       XLSX.utils.book_append_sheet(wb, ws, 'Bulk Transfer');

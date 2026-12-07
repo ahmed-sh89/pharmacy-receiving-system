@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const ROOT = path.join(__dirname, '..');
 const JS = path.join(ROOT, 'public', 'js');
-['core', 'inventory', 'cart', 'transfer', 'supervisor', 'bulk', 'selectors', 'data-source', 'seed', 'store'].forEach(f => require(path.join(JS, f + '.js')));
+['core', 'inventory', 'cart', 'transfer', 'supervisor', 'bulk', 'selectors', 'outcomes', 'data-source', 'seed', 'store'].forEach(f => require(path.join(JS, f + '.js')));
 const P = globalThis.PFT;
 
 const T0 = Date.parse('2026-12-07T08:00:00.000Z');
@@ -26,26 +26,27 @@ function harness() {
 const C = (s, name) => s.products.find(p => p.name.startsWith(name)).code;
 const fails = (fn, code) => assert.throws(fn, e => e instanceof P.DomainError && e.code === code, 'expected ' + code);
 const req = (s, id) => s.requests.find(r => r.id === id);
-/** A supplier for P100 with a positive Suggested Qty for the code. */
-const supplierFor = (s, code, min) => P.stockRows(s, 'P100', code).find(r => r.suggested >= (min || 1));
-/** Creates a fresh request P100 -> supplier and returns its id. */
+/** A supplier for P001 with a positive Suggested Qty for the code. */
+const supplierFor = (s, code, min) => P.stockRows(s, 'P001', code).find(r => r.suggested >= (min || 1));
+/** Creates a fresh request P001 -> supplier and returns its id. */
 function newRequest(h, name, qty) {
   const s = h.s(), code = C(s, name), r = supplierFor(s, code, qty);
   assert.ok(r, 'fixture supplier for ' + name);
-  h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: r.pharmacy.id, code, qty });
-  const id = h.run('A100', 'submitCart', { requesterId: 'P100', draftId: h.s().carts.P100.draftId }).requests[0];
+  h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: r.pharmacy.id, code, qty });
+  const id = h.run('A001', 'submitCart', { requesterId: 'P001', draftId: h.s().carts.P001.draftId }).requests[0];
   return { id, sup: r.pharmacy.id, supAcc: 'A' + r.pharmacy.code, code };
 }
 
 test('01 seed is coherent: statuses, KPIs, bulk batch and next references', () => {
   const { s, now } = harness();
   const rows = P.visibleRequests(s(), 'SUP').map(r => P.requestRow(s(), r));
-  assert.deepEqual(P.supervisorKpis(rows), { total: 13, pending: 5, delivery: 2, completed: 3, rejected: 2, cancelled: 1, active: 9 });
+  assert.deepEqual(P.supervisorKpis(rows), { total: 17, pending: 5, delivery: 2, completed: 7, rejected: 2, cancelled: 1, active: 9 });
   assert.equal(s().bulks[0].id, 'BT-00001');
   assert.equal(s().bulks[0].requestIds.length, 4, 'one request per source/destination pair');
-  assert.equal(s().meta.seq.request, 128);
-  assert.deepEqual(P.counters(s(), 'A100'), { cart: 0, incoming: 2, outgoing: 3 });
-  assert.ok(s().pharmacies.every(p => /^Pharmacy [A-J]$/.test(p.name)) && s().pharmacies.length === 10);
+  assert.equal(s().meta.seq.request, 132);
+  assert.deepEqual(P.counters(s(), 'A001'), { cart: 0, incoming: 2, outgoing: 2 });
+  assert.ok(s().pharmacies.every((p, i) => p.code === String(i + 1).padStart(3, '0') && p.name === 'صيدلية ' + p.code) && s().pharmacies.length === 10, 'pharmacies are صيدلية 001…010');
+  assert.ok(!/HHP/.test(JSON.stringify(s())), 'no real company codes');
   assert.ok(s().shipments.every(sh => /^TO-\d+$/.test(sh.to)), 'TO Number references only');
   assert.ok(!JSON.stringify(s()).includes('IIM'), 'no IIM references remain');
   assert.ok(now());
@@ -61,7 +62,7 @@ test('02 search: exact code, name, barcode; codes are strings', () => {
 
 test('03 policy formula: Avg Daily, Retained, Effective, Suggested', () => {
   const { s } = harness();
-  const st = s(), code = '1078456', pid = 'P500';
+  const st = s(), code = '1078456', pid = 'P005';
   const c = P.policyCalc(st, pid, code);
   const stock = st.stockData.records[pid][code], sales = st.salesData.records[pid][code];
   const avg = sales / st.salesData.period.days;
@@ -75,43 +76,43 @@ test('03 policy formula: Avg Daily, Retained, Effective, Suggested', () => {
 
 test('04 missing sales: warning, no recommendation, Add refused', () => {
   const h = harness(), s = h.s(), code = C(s, 'Mounjaro');
-  const c = P.policyCalc(s, 'P900', code);
+  const c = P.policyCalc(s, 'P009', code);
   assert.equal(c.missingSales, true); assert.equal(c.suggested, null);
-  const row = P.stockRows(s, 'P100', code).find(r => r.pharmacy.id === 'P900');
+  const row = P.stockRows(s, 'P001', code).find(r => r.pharmacy.id === 'P009');
   assert.equal(row.canAdd, 0);
-  fails(() => h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: 'P900', code, qty: 1 }), 'MISSING_SALES');
+  fails(() => h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: 'P009', code, qty: 1 }), 'MISSING_SALES');
 });
 
 test('05 Suggested Qty is a strict cumulative maximum (add and edit)', () => {
   const h = harness(), s = h.s(), code = C(s, 'Panadol');
   const r = supplierFor(s, code, 3);
   const max = r.suggested;
-  h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: r.pharmacy.id, code, qty: max - 1 });
-  assert.throws(() => h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: r.pharmacy.id, code, qty: 2 }), e => e.code === 'OVER_SUGGESTED' && e.message.includes('يمكنك إضافة 1 فقط') && e.field === 'qty');
-  h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: r.pharmacy.id, code, qty: 1 });
-  assert.equal(h.s().carts.P100.lines.length, 1, 'same item + pharmacy never duplicates a line');
-  assert.equal(h.s().carts.P100.lines[0].qty, max);
-  fails(() => h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: r.pharmacy.id, code, qty: 1 }), 'OVER_SUGGESTED');
-  const line = h.s().carts.P100.lines[0];
-  fails(() => h.run('A100', 'setCartQty', { requesterId: 'P100', lineId: line.id, qty: max + 1 }), 'OVER_SUGGESTED');
-  fails(() => h.run('A100', 'setCartQty', { requesterId: 'P100', lineId: line.id, qty: 0 }), 'INVALID_QTY');
-  const zero = P.stockRows(s, 'P100', code).find(x => x.suggested === 0);
-  if (zero) fails(() => h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: zero.pharmacy.id, code, qty: 1 }), 'NO_SUGGESTED');
+  h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: r.pharmacy.id, code, qty: max - 1 });
+  assert.throws(() => h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: r.pharmacy.id, code, qty: 2 }), e => e.code === 'OVER_SUGGESTED' && e.message.includes('يمكنك إضافة 1 فقط') && e.field === 'qty');
+  h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: r.pharmacy.id, code, qty: 1 });
+  assert.equal(h.s().carts.P001.lines.length, 1, 'same item + pharmacy never duplicates a line');
+  assert.equal(h.s().carts.P001.lines[0].qty, max);
+  fails(() => h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: r.pharmacy.id, code, qty: 1 }), 'OVER_SUGGESTED');
+  const line = h.s().carts.P001.lines[0];
+  fails(() => h.run('A001', 'setCartQty', { requesterId: 'P001', lineId: line.id, qty: max + 1 }), 'OVER_SUGGESTED');
+  fails(() => h.run('A001', 'setCartQty', { requesterId: 'P001', lineId: line.id, qty: 0 }), 'INVALID_QTY');
+  const zero = P.stockRows(s, 'P001', code).find(x => x.suggested === 0);
+  if (zero) fails(() => h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: zero.pharmacy.id, code, qty: 1 }), 'NO_SUGGESTED');
 });
 
 test('06 submit: one request per supplier, per-pharmacy submit, idempotent', () => {
   const h = harness(), s = h.s();
   const a = C(s, 'Panadol'), b = C(s, 'Brufen');
-  const r1 = supplierFor(s, a, 1), r2 = P.stockRows(s, 'P100', b).find(x => x.suggested >= 1 && x.pharmacy.id !== r1.pharmacy.id);
-  h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: r1.pharmacy.id, code: a, qty: 1 });
-  h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: r2.pharmacy.id, code: b, qty: 1 });
-  const draft = h.s().carts.P100.draftId;
-  const one = h.run('A100', 'submitCart', { requesterId: 'P100', draftId: draft, supplierId: r1.pharmacy.id });
+  const r1 = supplierFor(s, a, 1), r2 = P.stockRows(s, 'P001', b).find(x => x.suggested >= 1 && x.pharmacy.id !== r1.pharmacy.id);
+  h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: r1.pharmacy.id, code: a, qty: 1 });
+  h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: r2.pharmacy.id, code: b, qty: 1 });
+  const draft = h.s().carts.P001.draftId;
+  const one = h.run('A001', 'submitCart', { requesterId: 'P001', draftId: draft, supplierId: r1.pharmacy.id });
   assert.equal(one.requests.length, 1);
-  assert.equal(h.s().carts.P100.lines.length, 1, 'other pharmacy stays in cart');
-  const again = h.run('A100', 'submitCart', { requesterId: 'P100', draftId: draft, supplierId: r1.pharmacy.id });
+  assert.equal(h.s().carts.P001.lines.length, 1, 'other pharmacy stays in cart');
+  const again = h.run('A001', 'submitCart', { requesterId: 'P001', draftId: draft, supplierId: r1.pharmacy.id });
   assert.equal(again.duplicate, true);
-  const rest = h.run('A100', 'submitCart', { requesterId: 'P100', draftId: h.s().carts.P100.draftId });
+  const rest = h.run('A001', 'submitCart', { requesterId: 'P001', draftId: h.s().carts.P001.draftId });
   assert.equal(rest.requests.length, 1);
   assert.equal(h.s().notifications.filter(n => n.type === 'NEW_REQUEST' && rest.requests.concat(one.requests).includes(n.requestId)).length, 2);
 });
@@ -119,13 +120,13 @@ test('06 submit: one request per supplier, per-pharmacy submit, idempotent', () 
 test('07 policy change revalidates carts and blocks over-limit submit', () => {
   const h = harness(), s = h.s(), code = C(s, 'Panadol');
   const r = supplierFor(s, code, 2);
-  h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: r.pharmacy.id, code, qty: r.suggested });
+  h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: r.pharmacy.id, code, qty: r.suggested });
   h.run('SUP', 'setPolicy', { coverDays: 30, minUnits: 500 });
-  const issues = P.cartIssues(h.s(), 'P100');
+  const issues = P.cartIssues(h.s(), 'P001');
   assert.equal(Object.keys(issues).length, 1);
-  fails(() => h.run('A100', 'submitCart', { requesterId: 'P100', draftId: h.s().carts.P100.draftId }), 'OVER_SUGGESTED');
+  fails(() => h.run('A001', 'submitCart', { requesterId: 'P001', draftId: h.s().carts.P001.draftId }), 'OVER_SUGGESTED');
   assert.equal(h.s().policyHistory.length, 1);
-  fails(() => h.run('A100', 'setPolicy', { coverDays: 1, minUnits: 1 }), 'FORBIDDEN');
+  fails(() => h.run('A001', 'setPolicy', { coverDays: 1, minUnits: 1 }), 'FORBIDDEN');
   fails(() => h.run('SUP', 'setPolicy', { coverDays: 400, minUnits: 1 }), 'INVALID_POLICY');
 });
 
@@ -148,7 +149,7 @@ test('09 combined approval + transfer: defer, reasons, Other text, TO rules, cei
   fails(() => h.run(supAcc, 'confirmTransfer', { requestId: id, to: '', lines: [{ lineId: lid, transferQty: 2 }] }), 'INVALID_TO');
   fails(() => h.run(supAcc, 'confirmTransfer', { requestId: id, to: 'TO-000562401', lines: [{ lineId: lid, transferQty: 2 }] }), 'DUPLICATE_TO');
   fails(() => h.run(supAcc, 'confirmTransfer', { requestId: id, to: 'TO-9001', lines: [{ lineId: lid, transferQty: 3 }] }), 'OVER_REQUESTED');
-  fails(() => h.run('A100', 'confirmTransfer', { requestId: id, to: 'TO-9001', lines: [{ lineId: lid, transferQty: 2 }] }), 'FORBIDDEN');
+  fails(() => h.run('A001', 'confirmTransfer', { requestId: id, to: 'TO-9001', lines: [{ lineId: lid, transferQty: 2 }] }), 'FORBIDDEN');
   fails(() => h.run('SUP', 'confirmTransfer', { requestId: id, to: 'TO-9001', lines: [{ lineId: lid, transferQty: 2 }] }), 'FORBIDDEN');
   const res = h.run(supAcc, 'confirmTransfer', { requestId: id, to: 'to-9001', lines: [{ lineId: lid, transferQty: 1, diff: 'DEFER' }] });
   assert.equal(res.kind, 'PARTIAL'); assert.equal(res.shipment.to, 'TO-9001');
@@ -199,31 +200,58 @@ test('12 driver pickup is optional: no counters, never blocks receiving', () => 
   const sh = h.s().shipments.find(x => x.to === 'TO-7201');
   const before = P.counters(h.s(), b.supAcc);
   assert.equal(P.driverStatus(sh), 'Waiting for Driver');
-  h.run('A100', 'receiveTransfer', { shipmentId: sh.id, lines: [{ lineId: lid, qty: 2 }] });
+  h.run('A001', 'receiveTransfer', { shipmentId: sh.id, lines: [{ lineId: lid, qty: 2 }] });
   assert.equal(P.driverStatus(h.s().shipments.find(x => x.id === sh.id)), 'Pickup not recorded', 'never claims a pickup did not happen');
   assert.deepEqual(P.counters(h.s(), b.supAcc), before);
   const c = newRequest(h, 'Brufen', 1);
   h.run(c.supAcc, 'confirmTransfer', { requestId: c.id, to: 'TO-7202', lines: [{ lineId: req(h.s(), c.id).lines[0].id, transferQty: 1 }] });
   const sh2 = h.s().shipments.find(x => x.to === 'TO-7202');
   h.run(c.supAcc, 'markPickedUp', { shipmentId: sh2.id });
-  assert.equal(h.s().notifications.filter(n => n.type === 'PICKED_UP' && n.shipmentId === sh2.id && n.to === 'A100').length, 1);
+  assert.equal(h.s().notifications.filter(n => n.type === 'PICKED_UP' && n.shipmentId === sh2.id && n.to === 'A001').length, 1);
   fails(() => h.run(c.supAcc, 'markPickedUp', { shipmentId: sh2.id }), 'ALREADY_PICKED');
 });
 
-test('13 receiving per TO: partial, over-receipt refused, discrepancy documented', () => {
+test('13 simple receiving: all quantity, or a different quantity that closes the TO with a shortage mark', () => {
   const h = harness();
   const b = newRequest(h, 'Panadol', 3);
   const lid = req(h.s(), b.id).lines[0].id;
   h.run(b.supAcc, 'confirmTransfer', { requestId: b.id, to: 'TO-7301', lines: [{ lineId: lid, transferQty: 3 }] });
-  const sh = h.s().shipments.find(x => x.to === 'TO-7301');
-  fails(() => h.run('A100', 'receiveTransfer', { shipmentId: sh.id, lines: [{ lineId: lid, qty: 4 }] }), 'OVER_RECEIPT');
-  fails(() => h.run(b.supAcc, 'receiveTransfer', { shipmentId: sh.id, lines: [{ lineId: lid, qty: 1 }] }), 'FORBIDDEN');
-  h.run('A100', 'receiveTransfer', { shipmentId: sh.id, lines: [{ lineId: lid, qty: 2 }] });
-  assert.equal(P.shipmentStatus(h.s().shipments.find(x => x.id === sh.id)), 'Partially Received');
-  h.run('A100', 'resolveDiscrepancy', { shipmentId: sh.id, reason: 'DAMAGED_TRANSIT' });
+  const sh = () => h.s().shipments.find(x => x.to === 'TO-7301');
+  fails(() => h.run('A001', 'receiveShipment', { shipmentId: sh().id, mode: 'different', lines: [{ lineId: lid, qty: 4 }] }), 'OVER_RECEIPT');
+  fails(() => h.run(b.supAcc, 'receiveShipment', { shipmentId: sh().id, mode: 'all' }), 'FORBIDDEN');
+  const r = h.run('A001', 'receiveShipment', { shipmentId: sh().id, mode: 'different', lines: [{ lineId: lid, qty: 2 }], note: 'عبوة تالفة' });
+  assert.deepEqual(r, { received: 2, short: 1 });
+  assert.equal(P.shipmentOutstanding(sh()), 0, 'TO closes as received');
+  assert.equal(P.shipmentShort(sh()), 1, 'shortage mark = transferred − actually received');
+  assert.equal(P.shipmentLine(sh(), lid).received, 2, 'actual received quantity is what counts');
   const row = P.requestRow(h.s(), req(h.s(), b.id));
-  assert.equal(P.shipmentStatus(h.s().shipments.find(x => x.id === sh.id)), 'Received · Difference');
-  assert.equal(row.status, 'Completed'); assert.equal(row.receiveAction, false);
+  assert.equal(row.status, 'Completed'); assert.equal(row.receiveAction, false); assert.equal(row.receiving, 'Received');
+  fails(() => h.run('A001', 'receiveShipment', { shipmentId: sh().id, mode: 'all' }), 'ALREADY_RECEIVED');
+  assert.ok(h.s().notifications.some(n => n.to === 'SUP' && n.type === 'RECEIVED' && n.shipmentId === sh().id), 'supervisor is told about a shortage');
+  const rep = P.shortageReport(h.s(), 'R-C').find(g => g.pharmacyId === b.sup);
+  assert.ok(rep && rep.units >= 1);
+  const b2 = newRequest(h, 'Panadol', 2);
+  const l2 = req(h.s(), b2.id).lines[0].id;
+  h.run(b2.supAcc, 'confirmTransfer', { requestId: b2.id, to: 'TO-7302', lines: [{ lineId: l2, transferQty: 2 }] });
+  const sh2 = h.s().shipments.find(x => x.to === 'TO-7302');
+  h.run('A001', 'receiveShipment', { shipmentId: sh2.id, mode: 'all' });
+  assert.equal(P.shipmentShort(h.s().shipments.find(x => x.id === sh2.id)), 0);
+});
+
+test('13b benefit measurement: 14/30-day classes, utilization, coverage warning, simulated and deterministic', () => {
+  const { s, now } = harness();
+  const list = P.outcomes(s(), { regionId: 'R-C' }, now());
+  const measured = list.filter(o => o.checkpoint);
+  assert.ok(measured.some(o => o.cls === 'full') && measured.some(o => o.cls === 'partial') && measured.some(o => o.cls === 'idle'), 'all three classes in the demo');
+  assert.ok(list.some(o => o.cls === 'measuring'), 'recent receipts are still being measured');
+  assert.ok(list.every(o => o.sold <= o.received && o.sold >= 0));
+  assert.deepEqual(P.outcomes(s(), { regionId: 'R-C' }, now()).map(o => o.sold), list.map(o => o.sold), 'same result on every render');
+  const u = P.utilization(list);
+  assert.equal(u.rate, Math.round(u.sold / u.received * 100));
+  assert.equal(u.full + u.partial + u.idle, u.measured);
+  const cov = P.coverageNeed(s(), 'P001', '1078456');
+  assert.equal(cov.target, Math.ceil(110 / 60 * 30));
+  assert.equal(cov.need, Math.max(0, cov.target - cov.own - cov.open));
 });
 
 test('14 supervisor admin actions: permissions, clarification, instruction with Stock/Suggested limits', () => {
@@ -232,7 +260,7 @@ test('14 supervisor admin actions: permissions, clarification, instruction with 
   const lid = req(h.s(), b.id).lines[0].id;
   fails(() => h.run('SUP', 'adminAction', { requestId: b.id, type: 'CLARIFY', text: 'x' }), 'NOT_ELIGIBLE');
   h.run(b.supAcc, 'confirmTransfer', { requestId: b.id, to: 'TO-7401', lines: [{ lineId: lid, transferQty: 1, diff: 'INSUFFICIENT' }] });
-  fails(() => h.run('A100', 'adminAction', { requestId: b.id, type: 'NOTE', text: 'x' }), 'FORBIDDEN');
+  fails(() => h.run('A001', 'adminAction', { requestId: b.id, type: 'NOTE', text: 'x' }), 'FORBIDDEN');
   fails(() => h.run('SUP', 'adminAction', { requestId: b.id, type: 'NOTE', text: ' ' }), 'TEXT_REQUIRED');
   h.run('SUP', 'adminAction', { requestId: b.id, type: 'CLARIFY', text: 'لماذا؟' });
   fails(() => h.run('SUP', 'adminAction', { requestId: b.id, type: 'CLARIFY', text: 'مرة أخرى' }), 'ALREADY_OPEN');
@@ -287,16 +315,16 @@ test('16 review can raise quantity; audit notes stay internal', () => {
 test('17 bulk validation: duplicates, same pharmacy, region, cumulative over-allocation, reasons', () => {
   const { s } = harness();
   const st = s(), code = C(st, 'Panadol');
-  const eff = P.policyCalc(st, 'P700', code).effective, sug = P.policyCalc(st, 'P700', code).suggested;
-  let v = P.validateBulk(st, 'SUP', [{ code, from: '700', to: '100', qty: 1 }, { code, from: '700', to: '100', qty: 1 }]);
+  const eff = P.policyCalc(st, 'P007', code).effective, sug = P.policyCalc(st, 'P007', code).suggested;
+  let v = P.validateBulk(st, 'SUP', [{ code, from: '007', to: '001', qty: 1 }, { code, from: '007', to: '001', qty: 1 }]);
   assert.ok(v.rows[1].errors.some(e => e.includes('مكرر')));
-  v = P.validateBulk(st, 'SUP', [{ code, from: '700', to: '700', qty: 1 }]);
+  v = P.validateBulk(st, 'SUP', [{ code, from: '007', to: '007', qty: 1 }]);
   assert.ok(!v.ok);
-  v = P.validateBulk(st, 'SUP', [{ code, from: '700', to: '100', qty: eff }, { code, from: '700', to: '200', qty: 1 }]);
+  v = P.validateBulk(st, 'SUP', [{ code, from: '007', to: '001', qty: eff }, { code, from: '007', to: '002', qty: 1 }]);
   assert.ok(v.rows.every(r => r.errors.some(e => e.includes('يتجاوز المتاح فعلياً'))), 'cumulative allocation across destinations');
-  v = P.validateBulk(st, 'SUP', [{ code, from: '700', to: '100', qty: sug + 1 }]);
-  if (sug + 1 <= eff) { assert.ok(v.rows[0].needsReason); assert.ok(!v.ok); v = P.validateBulk(st, 'SUP', [{ code, from: '700', to: '100', qty: sug + 1, overReason: 'احتياج' }]); assert.ok(v.ok); }
-  v = P.validateBulk(st, 'SUP', [{ code: '999', from: '123', to: '100', qty: 'x' }]);
+  v = P.validateBulk(st, 'SUP', [{ code, from: '007', to: '001', qty: sug + 1 }]);
+  if (sug + 1 <= eff) { assert.ok(v.rows[0].needsReason); assert.ok(!v.ok); v = P.validateBulk(st, 'SUP', [{ code, from: '007', to: '001', qty: sug + 1, overReason: 'احتياج' }]); assert.ok(v.ok); }
+  v = P.validateBulk(st, 'SUP', [{ code: '999', from: '123', to: '001', qty: 'x' }]);
   assert.equal(v.rows[0].errors.length >= 3, true);
 });
 
@@ -305,7 +333,7 @@ test('18 bulk create: BT parent, one request per pair, idempotent, no partial su
   const a = C(st, 'Panadol'), b = C(st, 'Brufen');
   const pick = (code) => P.regionPharmacies(st, 'R-C').map(p => ({ p, c: P.policyCalc(st, p.id, code) })).find(x => x.c && x.c.suggested >= 2).p.code;
   const src = pick(a), src2 = pick(b);
-  const dests = ['100', '200', '300', '400'].filter(d => d !== src && d !== src2);
+  const dests = ['001', '002', '003', '004'].filter(d => d !== src && d !== src2);
   const rows = [{ code: a, from: src, to: dests[0], qty: 1 }, { code: b, from: src2, to: dests[0], qty: 1 }, { code: a, from: src, to: dests[1], qty: 1 }];
   fails(() => h.run('SUP', 'createBulk', { draftId: 'X1', rows: rows.concat([{ code: a, from: src, to: src, qty: 1 }]) }), 'INVALID_BULK');
   assert.equal(h.s().bulks.length, 1, 'invalid batch created nothing');
@@ -315,7 +343,7 @@ test('18 bulk create: BT parent, one request per pair, idempotent, no partial su
   assert.equal(res.bulk.requestIds.length, pairs);
   assert.ok(res.bulk.requestIds.every(id => req(h.s(), id).origin === 'bulk' && req(h.s(), id).bulkId === 'BT-00002'));
   assert.equal(h.run('SUP', 'createBulk', { draftId: 'X2', rows }).duplicate, true);
-  fails(() => h.run('A100', 'createBulk', { draftId: 'X3', rows }), 'FORBIDDEN');
+  fails(() => h.run('A001', 'createBulk', { draftId: 'X3', rows }), 'FORBIDDEN');
   const sum = P.bulkSummary(h.s(), res.bulk);
   assert.equal(sum.kpis.pending, pairs); assert.equal(sum.operationalPct, 0);
   const child = req(h.s(), res.bulk.requestIds[0]);
@@ -325,8 +353,8 @@ test('18 bulk create: BT parent, one request per pair, idempotent, no partial su
 test('19 fulfillment rate = transferred ÷ requested over finalized decisions, else N/A', () => {
   const { s } = harness();
   const rows = P.visibleRequests(s(), 'SUP').map(r => P.requestRow(s(), r));
-  assert.equal(P.fulfilmentRate(s(), 'P950', rows).rate, null);
-  const fr = P.fulfilmentRate(s(), 'P300', rows);
+  assert.equal(P.fulfilmentRate(s(), 'P010', rows).rate, null);
+  const fr = P.fulfilmentRate(s(), 'P003', rows);
   assert.ok(fr.rate >= 0 && fr.rate <= 100);
 });
 
@@ -342,16 +370,16 @@ test('20 data updates: failure keeps snapshot, success never touches transfers, 
   assert.notEqual(h.s().stockData.snapshotAt, snap);
   assert.equal(JSON.stringify(h.s().requests), reqs); assert.equal(JSON.stringify(h.s().shipments), ships);
   assert.equal(P.policyCalc(h.s(), b.sup, b.code).effective, beforeEff, 'shipped units are deducted once');
-  fails(() => h.run('A100', 'runDataUpdate', { method: 'SYNC' }), 'FORBIDDEN');
+  fails(() => h.run('A001', 'runDataUpdate', { method: 'SYNC' }), 'FORBIDDEN');
 });
 
 test('21 history filters and exports share one selector (search by TO, item, pharmacy)', () => {
   const { s, now } = harness();
-  const byTo = P.historyRows(s(), 'A100', { search: 'TO-000562460' }, now());
+  const byTo = P.historyRows(s(), 'A001', { search: 'TO-000562460' }, now());
   assert.deepEqual(byTo.map(r => r.req.id), ['TR-000121']);
-  const incoming = P.historyRows(s(), 'A100', { direction: 'Incoming' }, now());
-  assert.ok(incoming.every(r => r.req.toId === 'P100'));
-  const items = P.historyByItem(s(), P.historyRows(s(), 'A100', {}, now()), 'panadol');
+  const incoming = P.historyRows(s(), 'A001', { direction: 'Incoming' }, now());
+  assert.ok(incoming.every(r => r.req.toId === 'P001'));
+  const items = P.historyByItem(s(), P.historyRows(s(), 'A001', {}, now()), 'panadol');
   assert.ok(items.length && items.every(x => x.name === 'Panadol Extend'));
   const waiting = P.historyRows(s(), 'SUP', { sort: 'waiting' }, now());
   assert.equal(waiting[0].status, 'Pending Transfer');
@@ -361,7 +389,7 @@ test('22 store: failed operation is atomic; reset clears only the prototype name
   const h = harness();
   h.mem['other.app.key'] = 'keep';
   const before = JSON.stringify(h.s());
-  assert.throws(() => h.run('A100', 'addToCart', { requesterId: 'P100', supplierId: 'P900', code: C(h.s(), 'Mounjaro'), qty: 1 }));
+  assert.throws(() => h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: 'P009', code: C(h.s(), 'Mounjaro'), qty: 1 }));
   assert.equal(JSON.stringify(h.s()), before);
   h.store.reset();
   assert.equal(h.mem['other.app.key'], 'keep');

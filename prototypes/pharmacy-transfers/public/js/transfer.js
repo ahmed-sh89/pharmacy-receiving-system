@@ -196,6 +196,44 @@
     PFT.notify(state, ctx, [PFT.accountForPharmacy(state, sh.fromId)], { type: 'RECEIVED', requestId: sh.requestId, shipmentId, title: left ? 'تم استلام جزء من التحويل' : 'تم استلام التحويل', body: `${sh.requestId}: ${detail}` });
   };
 
+  /** V3 simplified receiving: "استلمت كل الكمية" (mode 'all') or "استلمت كمية مختلفة" (mode 'different':
+   * the actual quantity per item plus an optional note). Either way the TO closes as received; the actual
+   * received quantity is what counts, and any shortage is recorded (no dispute workflow). */
+  PFT.receiveShipment = (state, ctx, { shipmentId, mode, lines, note }) => {
+    const sh = PFT.findShipment(state, shipmentId);
+    PFT.requirePharmacy(state, ctx, sh.toId);
+    if (PFT.shipmentOutstanding(sh) <= 0) PFT.fail('ALREADY_RECEIVED', 'تم تأكيد استلام هذا التحويل مسبقاً.');
+    const got = [], short = [];
+    sh.lines.forEach(sl => {
+      const o = PFT.shipmentLine(sh, sl.lineId);
+      if (o.outstanding <= 0) return;
+      let q = o.outstanding;
+      if (mode === 'different') {
+        const x = (lines || []).find(l => l.lineId === sl.lineId);
+        q = PFT.toQty(x == null || x.qty === '' || x.qty == null ? o.outstanding : x.qty);
+        if (!Number.isInteger(q) || q < 0) PFT.fail('INVALID_QTY', `${PFT.itemName(state, sl.code)}: أدخل الكمية المستلمة فعلياً (0 أو أكثر).`, sl.lineId);
+        if (q > o.outstanding) PFT.fail('OVER_RECEIPT', `${PFT.itemName(state, sl.code)}: الكمية المستلمة لا يمكن أن تتجاوز المحوَّلة (${o.outstanding}).`, sl.lineId);
+      }
+      if (q > 0) got.push({ lineId: sl.lineId, code: sl.code, qty: q });
+      if (o.outstanding - q > 0) short.push({ lineId: sl.lineId, qty: o.outstanding - q });
+    });
+    const actor = PFT.actorOf(state, ctx.accountId);
+    const text = String(note || '').trim().slice(0, 500);
+    if (got.length) sh.receipts.push({ id: PFT.nextId(state, 'receipt', 'RC-', 5), at: ctx.now, accountId: ctx.accountId, operator: actor.operator, lines: got });
+    if (short.length) sh.resolution = { at: ctx.now, by: ctx.accountId, reason: 'RECEIVED_LESS', note: text, lines: short };
+    sh.receivedAt = ctx.now;
+    const units = PFT.sum(got, l => l.qty), less = PFT.sum(short, l => l.qty);
+    const detail = less ? `تم الاستلام: ${units} وحدة من ${sh.to}، أقل من المحوَّل بـ ${less} وحدة${text ? ' — ' + text : ''}.` : `تم استلام التحويل ${sh.to} بالكامل (${units} وحدة).`;
+    PFT.audit(state, ctx, { requestId: sh.requestId, shipmentId, type: 'RECEIVED', detail });
+    const req = PFT.findRequest(state, sh.requestId);
+    PFT.notify(state, ctx, [PFT.accountForPharmacy(state, sh.fromId)].concat(less ? PFT.supervisorsFor(state, req.regionId) : []), { type: 'RECEIVED', requestId: sh.requestId, shipmentId, title: less ? 'تم الاستلام بكمية أقل' : 'تم استلام التحويل', body: `${sh.requestId}: ${detail}` });
+    return { received: units, short: less };
+  };
+  /** Units received less than transferred on a TO (V3 shortage mark). */
+  PFT.shipmentShort = (sh) => (sh.resolution ? PFT.sum(sh.resolution.lines, l => l.qty) : 0);
+  /** When the TO was fully closed (last receipt or shortage record). */
+  PFT.shipmentReceivedAt = (sh) => sh.receivedAt || (PFT.shipmentOutstanding(sh) <= 0 ? [sh.resolution && sh.resolution.at].concat(sh.receipts.map(r => r.at)).filter(Boolean).sort().pop() : null);
+
   PFT.resolveDiscrepancy = (state, ctx, { shipmentId, reason, note }) => {
     const sh = PFT.findShipment(state, shipmentId);
     PFT.requirePharmacy(state, ctx, sh.toId);
