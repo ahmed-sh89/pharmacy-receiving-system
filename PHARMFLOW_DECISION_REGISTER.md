@@ -14,6 +14,12 @@
 3. Resume uses `safe_cursor` = min(pass horizon from in-progress transactions, last keyset). Re-read rows are deduplicated by `transaction_id`. The function fails closed when the horizon cannot be seen.
 4. No historical data is deleted, moved or rewritten. TO-000555528 gets no special handling.
 
+## 2026-12-09 — Parallel startup authority (owner approved, Staging)
+
+1. Independent startup reads run in parallel; every dependent gate (session, context, permissions before Receiving reads, manifest before ledger apply) is kept.
+2. A prefetched first V4 page is used only for the same scope and cursor, within 15 s, and only when its manifest revision and workspace generation equal the applied ones.
+3. A claimed admin assignment that the context does not reflect reloads context and permissions before the UI is available.
+
 ## 2026-10-13 — Expiry Scan Round 1 and deferred Inventory filter
 
 Approved Scan presentation replaces five cards with only current authenticated session Items Scanned and Total Quantity in a compact header; underlying definitions are unchanged. Session receipt rows remain individual captures, displaying only their actual persisted serial. No multi-serial inference, quantity-based serial count or schema change.

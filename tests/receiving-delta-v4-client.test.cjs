@@ -299,6 +299,69 @@ test("permissions allowlist and cache-busting tags include Delta V4", () => {
     assert.match(perms, /"list_pharmflow_workspace_transactions_delta_v4":\["RECEIVING",false\]/);
     assert.match(perms, /"list_pharmflow_cloud_transactions_delta_v3":\["RECEIVING",false\]/);
     const html = fs.readFileSync("index.html", "utf8");
-    assert.equal((html.match(/cloud-workspace\.js\?v=RECEIVING_DELTA_V4_20261208/g) || []).length, 2);
+    assert.equal((html.match(/cloud-workspace\.js\?v=STARTUP_PARALLEL_20261209/g) || []).length, 2);
     assert.equal((html.match(/js\/permissions\.js\?v=RECEIVING_DELTA_V4_20261208/g) || []).length, 2);
+});
+
+/* Startup parallelization: the first V4 page is requested together with the
+   manifest and used only when it matches the applied authority. */
+function prefetchDevice(server) {
+    const d = device(server);
+    vm.runInContext("this.startPrefetch=startReceivingDeltaV4Prefetch;", d.h);
+    const c = d.h.PharmFlowCloudWorkspace;
+    c.activeManifestRevision = server.generation; c.generation = server.generation;
+    return d;
+}
+
+test("startup prefetch: a matching first page is used and not requested twice", async () => {
+    const s = new Server(); s.active = ["TO-1"];
+    for (let i = 0; i < 5; i++) s.add(`r${i}`, "TO-1");
+    const d = prefetchDevice(s);
+    d.h.startPrefetch("p", "p/u");
+    assert.equal(s.calls.length, 0, "prefetch is sent asynchronously with the manifest read");
+    await null; await null;
+    assert.equal(await d.pull(), true);
+    assert.equal(s.calls.length, 1);
+    assert.equal(d.ledger.size, 5);
+    assert.equal(d.h.PharmFlowCloudWorkspace.receivingDeltaV4Prefetch, null);
+});
+
+test("startup prefetch: a manifest or generation change between the reads discards the page", async () => {
+    const s = new Server(); s.active = ["TO-1"];
+    s.add("a", "TO-1"); s.add("b", "TO-2");
+    const d = prefetchDevice(s);
+    d.h.startPrefetch("p", "p/u");
+    await new Promise(setImmediate);
+    s.active = ["TO-1", "TO-2"]; s.generation++;                      // manifest saved after the prefetch
+    d.h.PharmFlowCloudWorkspace.activeManifestRevision = s.generation; // client applied the newer manifest
+    d.h.PharmFlowCloudWorkspace.generation = s.generation;
+    assert.equal(await d.pull(), true);
+    assert.equal(s.calls.length, 2, "stale page discarded and read again");
+    assert.equal(d.ledger.has("b"), true);
+});
+
+test("startup prefetch: another scope, other cursor, an old prefetch or a failed prefetch is never used", async () => {
+    for (const mutate of [
+        d => { d.h.PharmFlowCloudWorkspace.receivingDeltaV4Prefetch.scope = "other"; },
+        d => { d.h.PharmFlowCloudWorkspace.receivingDeltaV4Prefetch.key = "{}"; },
+        d => { d.h.PharmFlowCloudWorkspace.receivingDeltaV4Prefetch.at -= 20000; },
+        d => { const p = Promise.reject(new Error("network")); p.catch(() => {}); d.h.PharmFlowCloudWorkspace.receivingDeltaV4Prefetch.promise = p; }
+    ]) {
+        const s = new Server(); s.active = ["TO-1"]; s.add("a", "TO-1");
+        const d = prefetchDevice(s);
+        d.h.startPrefetch("p", "p/u");
+        mutate(d);
+        await new Promise(setImmediate);
+        const before = s.calls.length;
+        assert.equal(await d.pull(), true);
+        assert.equal(s.calls.length - before, 1, "a fresh first page is requested");
+        assert.equal(d.ledger.has("a"), true);
+    }
+});
+
+test("startup prefetch is skipped when V4 is unavailable for the session", () => {
+    const s = new Server();
+    const d = prefetchDevice(s);
+    d.h.PharmFlowCloudWorkspace.receivingDeltaV4Unavailable = true;
+    assert.equal(d.h.startPrefetch("p", "p/u"), null);
 });

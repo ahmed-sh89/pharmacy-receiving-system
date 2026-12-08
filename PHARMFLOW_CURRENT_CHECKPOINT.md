@@ -1,5 +1,12 @@
 # PharmFlow current checkpoint — 8 December 2026
 
+## Startup parallelization — READY FOR TEST on Staging — 9 December 2026
+
+- **Root cause (owner measurement 3.085 s refresh, Staging logs):** six dependent startup round trips (claim → context → permissions → generation → manifest → V4), about 350–500 ms each from Riyadh, while database time was about 48 ms in total.
+- **Fix (client only, no migration):** `js/auth.js` `loadStartupAccessContext` runs the admin-assignment claim together with the context read (context and permissions reload before render when a claimed assignment is missing from the context; pending owner/registration/invite and password-change flows stay serial). Root `cloud-workspace.js` sends generation, manifest and the first V4 page together; the page is applied only after the manifest and only if its `manifest_revision` and `workspace_generation` match, otherwise it is read again. The permission gate and the client RPC guard are unchanged. The separate generation read is kept (it runs in parallel, so it costs no time, and it remains the source when V3 fallback is active).
+- **Measured (real Chromium, simulated Riyadh latency, same data):** 350 ms per request: 2.40 s → 1.34 s ready; 500 ms per request: 3.31 s → 1.83 s. Startup waves: 6 → 3.
+- Preview: https://pharmflow-test-git-claude-project-thread-vu9x5j-fhyh2xtskz-3504.vercel.app. **Status: READY FOR TEST.** Not in Production.
+
 ## Receiving Delta V4 (fast startup) — READY FOR TEST on Staging — 8 December 2026
 
 - **Root cause (verified read-only on Production):** startup downloaded the whole receiving ledger (13,467 rows, about 11 MB, 27 sequential 500-row V3 pages, about 12 s) before removing the loading screen.

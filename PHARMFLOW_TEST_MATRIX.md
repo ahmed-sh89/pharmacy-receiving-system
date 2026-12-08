@@ -1,3 +1,13 @@
+## Startup parallelization — READY FOR TEST (Staging) — 9 December 2026
+
+| Check | Result |
+|---|---|
+| `tests/startup-parallel.test.cjs`: regular user, admin already in context, newly claimed admin (reload before continue), pending flows and password change stay serial, expired/failed session, bootstrap order, one-wave authority reads, failed generation/manifest never ready, account switch during the wave, permission gate unchanged | PASS 11/11 |
+| `tests/receiving-delta-v4-client.test.cjs` prefetch cases: matching page used once, manifest/generation change discards page, other scope/cursor/old/failed prefetch ignored, V3 fallback skips prefetch (plus two-device sync) | PASS 20/20 |
+| Existing startup/hydration/auth suites | No new failures versus `main` |
+| Real-browser timing with simulated latency (same synthetic order, 300 receipts) | 350 ms: 2.40 s → 1.34 s; 500 ms: 3.31 s → 1.83 s; received quantity identical (300) |
+| Owner test from Riyadh on https://pharmflow-test-git-claude-project-thread-vu9x5j-fhyh2xtskz-3504.vercel.app | PENDING |
+
 ## Receiving Delta V4 — READY FOR TEST (Staging) — 8 December 2026
 
 | Check | Result |

@@ -1,3 +1,7 @@
+## 9 December 2026 — Parallel startup requests (Staging only)
+
+Startup sends independent authority reads together (claim with context; generation, manifest and the first receiving page together) with a revision and generation consistency check. No database change. READY FOR TEST.
+
 ## 8 December 2026 — Receiving Delta V4 fast startup (Staging only)
 
 Startup and sync read only the current workspace (active orders plus Unassigned rows) through the new read-only RPC `list_pharmflow_workspace_transactions_delta_v4`, with a safe resume cursor. V3, tables, RLS, grants and write functions are unchanged. Staging only; READY FOR TEST.

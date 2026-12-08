@@ -65,12 +65,18 @@ async function bootstrapMedryvo(){
         if(typeof initializeAuth === "function"){
             await initializeAuth();
 
-            if(typeof finishPendingAccessIfPossible === "function" && getSupabaseAccessToken()){
-                await finishPendingAccessIfPossible({registrationStatus:false}).catch(()=>{});
-            }
+            if(typeof loadStartupAccessContext === "function" && getSupabaseAccessToken()){
+                // Claim and context run together; any claimed assignment the
+                // context lacks reloads context and permissions before render.
+                await loadStartupAccessContext().catch(()=>{});
+            }else{
+                if(typeof finishPendingAccessIfPossible === "function" && getSupabaseAccessToken()){
+                    await finishPendingAccessIfPossible({registrationStatus:false}).catch(()=>{});
+                }
 
-            if(typeof loadMyAppContext === "function" && getSupabaseAccessToken()){
-                await loadMyAppContext().catch(()=>{});
+                if(typeof loadMyAppContext === "function" && getSupabaseAccessToken()){
+                    await loadMyAppContext().catch(()=>{});
+                }
             }
 
             if(typeof loadMyRegistrationStatus === "function" && getSupabaseAccessToken()){

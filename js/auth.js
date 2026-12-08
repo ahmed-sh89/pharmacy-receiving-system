@@ -1371,6 +1371,46 @@ async function claimAssignedAdminIfAvailable(throwIfMissing=false){
     }
 }
 
+/* Startup access context: the claim read and the context read do not depend
+   on each other when no pending owner/registration/invite step exists, so
+   they run together instead of as two serial round trips. If the claim shows
+   an admin assignment that the loaded context does not reflect, the context
+   (and with it the permission snapshot) is loaded again before the caller
+   renders or unlocks anything. Pending first-access flows keep the original
+   serial order. */
+function hasPendingAccessStep(){
+    try{
+        return !!(localStorage.getItem(AUTH_PENDING_OWNER_KEY) ||
+            localStorage.getItem(AUTH_PENDING_REGISTRATION_KEY) ||
+            localStorage.getItem(AUTH_PENDING_INVITE_KEY));
+    }catch(_){
+        return true;
+    }
+}
+
+function claimedAssignmentMissingFromContext(claimed,context=AuthState.context){
+    if(!claimed?.pharmacy_id) return false;
+    return String(context?.pharmacy_id||"")!==String(claimed.pharmacy_id) ||
+        String(context?.member_role||"").toLowerCase()!=="admin";
+}
+
+async function loadStartupAccessContext(){
+    if(!getSupabaseAccessToken()) return null;
+    if(AuthState.mustChangePassword || hasPendingAccessStep()){
+        await finishPendingAccessIfPossible({registrationStatus:false}).catch(()=>{});
+        return loadMyAppContext();
+    }
+    const [claim,context]=await Promise.allSettled([
+        claimAssignedAdminIfAvailable(false),
+        loadMyAppContext()
+    ]);
+    const claimed=claim.status==="fulfilled"?claim.value:null;
+    if(context.status==="rejected" || claimedAssignmentMissingFromContext(claimed)){
+        return loadMyAppContext();
+    }
+    return context.value;
+}
+
 async function finishPendingAccessIfPossible(options={}){
     if(AuthState.mustChangePassword){ return; }
     if(!getSupabaseAccessToken()){ return; }

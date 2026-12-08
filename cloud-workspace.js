@@ -194,6 +194,7 @@ const PharmFlowCloudWorkspace = {
     receivingCursorMode:null,
     receivingCursorKey:null,
     receivingDeltaV4Unavailable:false,
+    receivingDeltaV4Prefetch:null,
     receivingAuthorityScope:null,
     manifestMetaBusy:false,
     /* B10 Clean16 — one adaptive READ scheduler + foreground de-duplication.
@@ -646,6 +647,7 @@ function resetRuntimeForAuthenticatedContextChange(newScope){
         PharmFlowCloudWorkspace.receivingCursorMode=null;
         PharmFlowCloudWorkspace.receivingCursorKey=null;
         PharmFlowCloudWorkspace.receivingDeltaV4Unavailable=false;
+        PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=null;
         PharmFlowCloudWorkspace.receivingAuthorityScope=null;
         PharmFlowCloudWorkspace.startupAuthorityScope=null;
         PharmFlowCloudWorkspace.manifestBootstrapPromise=null;
@@ -2284,6 +2286,61 @@ function receivingDeltaV4MatchesLocalOrders(page){
     return true;
 }
 
+function receivingDeltaV4CanResume(){
+    const cloud=PharmFlowCloudWorkspace;
+    return cloud.receivingCursorMode==="v4" &&
+        cloud.receivingBootstrapComplete===true &&
+        !!cloud.receivingCursorKey &&
+        !!cloud.receivingCursorCreatedAt;
+}
+
+function receivingDeltaV4FirstPageParams(pharmacyId){
+    const resume=receivingDeltaV4CanResume();
+    return {
+        p_pharmacy_id:pharmacyId,
+        p_after_created_at:resume?PharmFlowCloudWorkspace.receivingCursorCreatedAt:null,
+        p_after_transaction_id:resume?PharmFlowCloudWorkspace.receivingCursorTransactionId:null,
+        p_limit:RECEIVING_DELTA_V4_PAGE_LIMIT,
+        p_pass_horizon:null
+    };
+}
+
+/* Startup sends the first V4 page together with the manifest and generation
+   reads (one network wave instead of three). The page is only used when it
+   was requested for the same scope and cursor, and only after the manifest is
+   applied; a page whose manifest revision or workspace generation differs
+   from what was applied is discarded and read again. */
+function startReceivingDeltaV4Prefetch(pharmacyId,scope){
+    if(PharmFlowCloudWorkspace.receivingDeltaV4Unavailable===true ||
+       !pharmacyId || typeof authRpc!=="function"){
+        PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=null;
+        return null;
+    }
+    const params=receivingDeltaV4FirstPageParams(pharmacyId);
+    const promise=Promise.resolve().then(()=>authRpc(RECEIVING_DELTA_V4_RPC,params));
+    promise.catch(()=>{});
+    const prefetch={scope,key:JSON.stringify(params),promise,at:Date.now()};
+    PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=prefetch;
+    return prefetch;
+}
+
+function takeReceivingDeltaV4Prefetch(params,readScope){
+    const prefetch=PharmFlowCloudWorkspace.receivingDeltaV4Prefetch;
+    PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=null;
+    if(!prefetch || prefetch.scope!==readScope || prefetch.key!==JSON.stringify(params) ||
+       Date.now()-Number(prefetch.at||0)>15000) return null;
+    return prefetch.promise;
+}
+
+function receivingDeltaV4PageMatchesAppliedAuthority(page){
+    const cloud=PharmFlowCloudWorkspace;
+    if(Number(page?.manifest_revision||0)!==Number(cloud.activeManifestRevision||0)) return false;
+    if(cloud.generation!==null && cloud.generation!==undefined &&
+       page?.workspace_generation!==null && page?.workspace_generation!==undefined &&
+       Number(page.workspace_generation)!==Number(cloud.generation)) return false;
+    return true;
+}
+
 async function pullReceivingLedgerDeltaV4(pharmacyId,readScope){
     const cloud=PharmFlowCloudWorkspace;
     const scopeChanged=()=>pharmacyId!==cloudWorkspacePharmacyId() ||
@@ -2292,10 +2349,7 @@ async function pullReceivingLedgerDeltaV4(pharmacyId,readScope){
     let merged=false;
 
     for(let pass=0;pass<RECEIVING_DELTA_V4_MAX_PASSES;pass++){
-        const resume=cloud.receivingCursorMode==="v4" &&
-            cloud.receivingBootstrapComplete===true &&
-            !!cloud.receivingCursorKey &&
-            !!cloud.receivingCursorCreatedAt;
+        const resume=receivingDeltaV4CanResume();
         let afterCreatedAt=resume?cloud.receivingCursorCreatedAt:null;
         let afterTransactionId=resume?cloud.receivingCursorTransactionId:null;
         let passHorizon=null;
@@ -2304,13 +2358,28 @@ async function pullReceivingLedgerDeltaV4(pharmacyId,readScope){
         let restart=false;
 
         while(true){
-            const result=await authRpc(RECEIVING_DELTA_V4_RPC,{
+            const params={
                 p_pharmacy_id:pharmacyId,
                 p_after_created_at:afterCreatedAt,
                 p_after_transaction_id:afterTransactionId,
                 p_limit:RECEIVING_DELTA_V4_PAGE_LIMIT,
                 p_pass_horizon:passHorizon
-            });
+            };
+            let result=null;
+            const prefetched=passKey===null?takeReceivingDeltaV4Prefetch(params,readScope):null;
+            if(prefetched){
+                try{
+                    result=await prefetched;
+                    const early=Array.isArray(result)?result[0]:result;
+                    if(!receivingDeltaV4PageMatchesAppliedAuthority(early)) result=null;
+                }catch(_){
+                    result=null;
+                }
+                if(scopeChanged()) return {aborted:true};
+            }
+            if(result===null){
+                result=await authRpc(RECEIVING_DELTA_V4_RPC,params);
+            }
             if(scopeChanged()) return {aborted:true};
 
             const page=Array.isArray(result)?result[0]:result;
@@ -2620,11 +2689,21 @@ async function restoreCloudWorkspaceOnLogin(){
     const pending=Promise.resolve().then(async()=>{
         try{
             setCloudWorkspaceStatus("syncing");
-            const generation=await getCloudWorkspaceGeneration();
+            // Generation, manifest and the first ledger page are independent
+            // server reads: send them together. The ledger page is applied
+            // only after the manifest and generation below have settled.
+            const serial=PharmFlowCloudWorkspace.activeManifestReadSerial;
+            startReceivingDeltaV4Prefetch(pharmacyId,scope);
+            const [generationRead,manifestRead]=await Promise.allSettled([
+                getCloudWorkspaceGeneration(),
+                pullActiveOrderManifestAuthority({clearIfMissing:true})
+            ]);
+            if(generationRead.status==="rejected")throw generationRead.reason;
+            const generation=generationRead.value;
             if(scope!==activeOrderAuthorityScope() || generation===null)return false;
             PharmFlowCloudWorkspace.generation=generation;
-            const serial=PharmFlowCloudWorkspace.activeManifestReadSerial;
-            const manifestReady=await pullActiveOrderManifestAuthority({clearIfMissing:true});
+            if(manifestRead.status==="rejected")throw manifestRead.reason;
+            const manifestReady=manifestRead.value;
             if(scope!==activeOrderAuthorityScope())return false;
             if(!manifestReady && !isAuthoritativeEmptyActiveOrderManifest(serial))return false;
             // Manifest + ledger are the authorities. A legacy workspace read

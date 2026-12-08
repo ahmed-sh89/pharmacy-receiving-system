@@ -173,7 +173,7 @@ test('Claude onboarding documentation release changes only its declared document
 
 test('Receiving Delta V4 Staging change set matches its reviewed files',()=>{
  assert.deepEqual(Object.keys(deltaV4.changes).sort(),[
-  'PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md','cloud-workspace.js','index.html','js/permissions.js','vite.config.js'
+  'PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md','cloud-workspace.js','index.html','js/app.js','js/auth.js','js/permissions.js','vite.config.js'
  ]);
  git('merge-base','--is-ancestor',deltaV4.production_base,'HEAD');
  for(const [file, expected] of Object.entries(deltaV4.changes))assert.equal(blobHash(fs.readFileSync(file)),expected,file);
