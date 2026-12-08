@@ -569,3 +569,43 @@ body.mode-sv .pageHead .arHint{background:var(--navy-soft);border-color:#D2DAE7}
   #printArea table{width:100%;border-collapse:collapse}#printArea th,#printArea td{border:1px solid #bbb;padding:3px 5px;text-align:left}#printArea th{background:#eef2f8}
   @page{size:A4 landscape;margin:10mm}
 }
+
+/* ---------- V3.1: «توجيه من المشرف» + «معادلة المتاح» ---------- */
+.dirBanner{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:9px 14px;background:var(--red);color:#fff;font-size:14px;box-shadow:inset 0 -2px 0 var(--red-dark)}
+.dirBanner>.i{flex:none;width:20px;height:20px}
+.dirBanner .dbText{text-align:right;line-height:1.5;min-width:0}.dirBanner .dbText b{font-weight:800}.dirBanner .dbMore{opacity:.85;font-size:12.5px}
+.dirBanner .btn{flex:none;border-color:rgba(255,255,255,.7);background:transparent;color:#fff}.dirBanner .dbAck{background:#fff;color:var(--red-dark);border-color:#fff;font-weight:800}
+.dirSec{border:1.5px solid var(--red-soft);border-radius:var(--r-md);padding:10px 12px;background:#FFFBFB}
+.dirSec>h4{color:var(--red-dark)}
+.dirBtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
+.dirBtn{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right;padding:9px 11px;border:1.5px solid var(--border);border-radius:var(--r-md);background:var(--surface);cursor:pointer;font:inherit;color:var(--text)}
+.dirBtn b{font-size:14px}.dirBtn small{font-size:11.5px;color:var(--text-soft);line-height:1.4}
+.dirBtn:hover:not([disabled]){border-color:var(--red)}.dirBtn.on{border-color:var(--red);background:var(--red-soft)}
+.dirBtn.neg b{color:var(--red-dark)}.dirBtn[disabled]{opacity:.5;cursor:not-allowed}
+.dirItem{border-right:4px solid var(--c, var(--red));background:var(--surface);border-radius:8px;padding:8px 11px;margin-top:8px;display:flex;flex-direction:column;gap:4px;box-shadow:var(--shadow-sm)}
+.dirItem.t-red{--c:var(--red)}.dirItem.t-amber{--c:var(--amber)}.dirItem.t-green{--c:var(--green)}.dirItem.t-gray{--c:var(--gray)}
+.dirFields{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:10px;margin-top:8px}.dirFields .fld{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.dirTag{--s:var(--red-soft);--c:var(--red-dark)}.dirTag .i{width:12px;height:12px}
+.reqTop .dirTag{margin-inline-start:4px}
+.nItem.nHigh{border-right:4px solid var(--red);background:#FFF5F5}.nItem.nHigh .t{color:var(--red-dark);font-weight:800}
+tr.dirNew td{background:#FFF5F5}
+.dirTbl td small.block{max-width:260px;white-space:normal}
+.guideBar .gAlt{background:transparent}
+.ruleNote{font-weight:600}
+.lvl{margin:14px 0 8px;font-size:13.5px;color:var(--navy);text-align:right}
+.tplCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tplCard{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right;padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--r-md);background:var(--surface);cursor:pointer;font:inherit;color:var(--text)}
+.tplCard b{font-size:14.5px}.tplCard small{font-size:12px;color:var(--text-soft);line-height:1.45}
+.tplCard.on{border-color:var(--blue);background:var(--blue-soft);box-shadow:inset 0 0 0 1px var(--blue)}
+.catBox{margin:10px 0;border:1px dashed var(--border-2);border-radius:8px;padding:8px 10px}.catBox summary{cursor:pointer;font-weight:600;font-size:13px;text-align:right}
+.catFl{min-width:110px}
+.formula.ar{justify-content:flex-end;margin-top:10px}.formula.ar code{font-family:var(--ar);direction:rtl}
+.ruleTbl td{vertical-align:middle}.ovCell{display:flex;gap:4px;align-items:center}.ovCell .input.qty{width:62px}
+tr.ovRow td{background:#F6F8FF}.ovTag{color:var(--blue-dark);font-weight:700}
+@media (max-width:1100px){.dirBtns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){
+  .dirBanner{flex-wrap:wrap;padding:8px 10px;font-size:13px}.dirBanner .dbText{flex:1 1 calc(100% - 34px)}.dirBanner .btn{flex:1 1 0}
+  .dirFields{grid-template-columns:1fr}.tplCards{grid-template-columns:1fr}
+  .ovCell{justify-content:flex-end}
+}
+.dirOpenBtn{color:var(--red-dark);border-color:var(--red-soft)}

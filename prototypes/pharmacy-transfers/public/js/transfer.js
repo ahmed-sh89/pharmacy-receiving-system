@@ -161,7 +161,7 @@
     if (req.origin === 'bulk') PFT.fail('BULK_REQUEST', 'هذا التحويل بتوجيه من المشرف ولا يمكن إلغاؤه من الصيدلية.');
     if (req.cancelled) PFT.fail('ALREADY_CANCELLED', 'تم إلغاء الطلب مسبقاً.');
     if (req.respondedAt) PFT.fail('ALREADY_RESPONDED', 'ردت الصيدلية المحوِّلة على الطلب، ولا يمكن إلغاؤه الآن.');
-    const r = PFT.checkReason(PFT.CANCEL_REASONS, reason, note, 'للإلغاء', 'cancel');
+    const r = PFT.checkReason(PFT.CANCEL_REASONS.filter(x => !x.supervisorOnly), reason, note, 'للإلغاء', 'cancel');
     req.cancelled = { at: ctx.now, by: ctx.accountId, reason: r.reason, note: r.note };
     PFT.audit(state, ctx, { requestId, type: 'CANCELLED', detail: `ألغت الصيدلية الطالبة الطلب: ${PFT.reasonLabel(PFT.CANCEL_REASONS, r.reason)}${r.note ? ' — ' + r.note : ''}.` });
     PFT.notify(state, ctx, [PFT.accountForPharmacy(state, req.toId)], { type: 'CANCELLED', requestId, title: 'تم إلغاء طلب التحويل', body: `${requestId} من صيدلية ${PFT.pLabel(state, req.fromId)}.` });

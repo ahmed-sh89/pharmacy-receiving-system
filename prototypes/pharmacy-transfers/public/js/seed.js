@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const PFT = root.PFT;
-  PFT.SCHEMA = 6;
+  PFT.SCHEMA = 7;
 
   function ean13(base12) {
     const s = base12.split('').reduce((t, d, i) => t + Number(d) * (i % 2 ? 3 : 1), 0);
@@ -17,6 +17,10 @@
     ['1054872', 'Augmentin 1 g'], ['1087456', 'Mounjaro 5 mg'], ['1065321', 'Nexium 40 mg'], ['1043298', 'Zyrtec 10 mg'],
     ['1091234', 'Ventolin Inhaler'], ['1019876', 'Vitamin D3 50,000 IU'], ['1036547', 'Otrivin Nasal Spray'], ['1071111', 'Glucophage 500 mg']
   ];
+  /** Fictional item categories (used by per-category coverage days). */
+  PFT.CATEGORIES = ['مسكنات', 'مضادات حيوية', 'أمراض مزمنة', 'حساسية وتنفس', 'جهاز هضمي', 'فيتامينات'];
+  const CAT = { '1078456': 'مسكنات', '1012458': 'مسكنات', '1023654': 'مسكنات', '1032547': 'حساسية وتنفس', '1054872': 'مضادات حيوية', '1087456': 'أمراض مزمنة',
+    '1065321': 'جهاز هضمي', '1043298': 'حساسية وتنفس', '1091234': 'حساسية وتنفس', '1019876': 'فيتامينات', '1036547': 'حساسية وتنفس', '1071111': 'أمراض مزمنة' };
   const CODES = ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010'];
 
   function baseState(now) {
@@ -27,7 +31,7 @@
     const pharmacies = CODES.map((c, i) => ({ id: 'P' + c, code: c, name: 'صيدلية ' + c, regionId: 'R-C' }));
     const accounts = [{ id: 'SUP', role: 'supervisor', regionId: 'R-C', label: 'Supervisor', operator: 'المشرف التجريبي' }]
       .concat(pharmacies.map(p => ({ id: 'A' + p.code, role: 'pharmacy', pharmacyId: p.id, regionId: 'R-C', label: `صيدلية ${p.code}`, operator: `صيدلي تجريبي ${p.code}` })));
-    const products = PFT.DEMO_PRODUCTS.map(([code, name], i) => ({ code, name, gtins: [ean13('62999' + String(5200000 + i * 913).padStart(7, '0'))] }));
+    const products = PFT.DEMO_PRODUCTS.map(([code, name], i) => ({ code, name, category: CAT[code], gtins: [ean13('62999' + String(5200000 + i * 913).padStart(7, '0'))] }));
     const rnd = lcg(20261207);
     const stock = {}, sales = {};
     pharmacies.forEach(p => {
@@ -47,11 +51,11 @@
     return {
       schema: PFT.SCHEMA, createdAt: now,
       meta: { seq: { request: 115, shipment: 40, audit: 0, notif: 0, bulk: 0, admin: 0, import: 0 }, to: { prefix: 'TO-', minDigits: 1 } },
-      policy: { coverDays: 30, minUnits: 2, staleAfterDays: 3, updatedAt: null, updatedBy: null }, policyHistory: [],
+      policy: { template: 'sales', coverDays: 30, periodDays: days, minUnits: 2, categoryCover: {}, overrides: {}, staleAfterDays: 3, updatedAt: null, updatedBy: null }, policyHistory: [],
       pharmacies, accounts, products,
       stockData: { snapshotAt, lastUpdate: snapshotAt, records: stock },
       salesData: { period: { from, to, days }, lastUpdate: snapshotAt, records: sales },
-      dataHistory: [], carts: {}, requests: [], shipments: [], bulks: [], notifications: [], audit: []
+      dataHistory: [], carts: {}, requests: [], shipments: [], bulks: [], directives: [], notifications: [], audit: []
     };
   }
 
@@ -122,8 +126,8 @@
       { lineId: L(t122, 'Panadol'), transferQty: 10 }, { lineId: L(t122, 'Fevadol'), transferQty: 0, diff: 'INSUFFICIENT' }, { lineId: L(t122, 'Brufen'), transferQty: 0, diff: 'NOT_AVAILABLE' }] });
     recvAll(shipOf(t122), 'A003', 40);
 
-    submit(7, 20);
-    submit(8, 5);
+    const t123 = submit(7, 20);
+    const t124 = submit(8, 5);
 
     // Supervisor bulk batch BT-00001: many-to-one, one-to-many and multiple items per pair.
     const bulkRows = [
@@ -168,6 +172,11 @@
     PFT.adminAction(state, ctx('SUP', 100), { requestId: t119, type: 'REVIEW', text: 'يرجى مراجعة كمية Nexium، المبيعات لديكم منخفضة.' });
     PFT.adminAction(state, ctx('SUP', 36), { requestId: t122, type: 'INSTRUCT', text: 'يرجى تحويل 3 من Fevadol إلى صيدلية 003.', lines: [{ lineId: L(t122, 'Fevadol'), qty: 3 }], overReason: '' });
     PFT.adminAction(state, ctx('SUP', 150), { requestId: t118, type: 'NOTE', text: 'شكراً لسرعة التنفيذ.' });
+
+    // Supervisor directives (V3.1): one already acknowledged, one new on the demo pharmacy 001.
+    PFT.issueDirective(state, ctx('SUP', 16), { requestId: t123, type: 'QTY', note: 'حوّلوا 2 من Zyrtec فقط اليوم، والباقي مع التوريد القادم.', lines: [{ lineId: L(t123, 'Zyrtec'), qty: 2 }] });
+    PFT.ackDirective(state, ctx('A006', 15), { directiveId: state.directives[0].id });
+    PFT.issueDirective(state, ctx('SUP', 3), { requestId: t124, type: 'EXECUTE', note: 'الصيدلية 005 تحتاج الأصناف اليوم، يرجى التنفيذ قبل نهاية الوردية.', due: now.slice(0, 10) });
 
     state.notifications.forEach(n => { if (Date.parse(n.at) < Date.parse(now) - 36 * 3600000) n.read = true; });
     return finish(state);

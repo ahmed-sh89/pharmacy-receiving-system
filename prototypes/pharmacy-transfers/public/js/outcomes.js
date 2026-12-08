@@ -59,13 +59,13 @@
 
   /** Requester coverage need for the policy cover days: what it needs, minus its own Stock and quantities already requested. */
   PFT.coverageNeed = (state, pid, code) => {
-    const sales = PFT.salesOf(state, pid, code);
-    if (sales == null) return null;
-    const avg = sales / state.salesData.period.days;
-    const target = Math.ceil(avg * state.policy.coverDays);
+    const P = state.policy, usage = PFT.usageOf(state, pid, code, P.template === 'consumption' ? 'consumption' : 'sales', P.periodDays || state.salesData.period.days);
+    if (usage == null) return null;
+    const avg = usage / (P.periodDays || state.salesData.period.days), cover = PFT.coverFor(state, code);
+    const target = Math.ceil(avg * cover);
     const own = PFT.stockOf(state, pid, code) || 0;
     const open = PFT.sum(PFT.openDemand(state, pid, code), d => d.qty);
-    return { target, own, open, need: Math.max(0, target - own - open), coverDays: state.policy.coverDays };
+    return { target, own, open, need: Math.max(0, target - own - open), coverDays: cover };
   };
 
   /** Repeated shortages on receipt, grouped by the transferring pharmacy. */

@@ -69,7 +69,7 @@
   /** Arabic companions for the English UI (English stays the primary LTR label; Arabic is a small RTL subtitle). */
   K.AR = {
     // navigation + page titles
-    'Find Stock': 'البحث عن الأصناف', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
+    'Find Stock': 'البحث عن الأصناف', 'New': 'جديد', 'Seen': 'تم الاطلاع', 'Done': 'تم التنفيذ', 'Supervisor Directives': 'توجيهات المشرف', 'Availability Rule': 'معادلة المتاح', 'Directive': 'التوجيه', 'Action': 'الإجراء', 'Due': 'التنفيذ قبل', 'Issued': 'أُرسل', 'Directive Qty': 'الكمية الموجهة', 'Available': 'المتاح', 'Transferred': 'المحوَّل', 'Daily Avg': 'متوسط يومي', 'Coverage': 'التغطية', 'Kept': 'يُحتفظ به', 'Category': 'الفئة', 'Override': 'تعديل يدوي', 'Usage': 'المبيعات/الاستهلاك', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
     'Transfer History': 'سجل التحويلات', 'Overview': 'نظرة عامة', 'Transfers': 'التحويلات', 'Pharmacies': 'الصيدليات', 'Bulk Transfer': 'التحويل الجماعي',
     'Data Management': 'إدارة البيانات', 'New Bulk Transfer': 'تحويل جماعي جديد', 'Review Bulk Transfer': 'مراجعة التحويل الجماعي',
     // KPIs
@@ -120,7 +120,9 @@
     'Bulk Transfer': 'وجّه عدة تحويلات بين الصيدليات دفعة واحدة، إدخالاً يدوياً أو من ملف Excel.',
     'New Bulk Transfer': 'أضف الصفوف (من، إلى، الصنف، الكمية) ثم راجع وأرسل.',
     'Review Bulk Transfer': 'راجع الطلبات الناتجة قبل الإرسال النهائي.',
-    'Data Management': 'بيانات الرصيد والمبيعات التجريبية وسياسة التحويل المقترحة.'
+    'Data Management': 'بيانات الرصيد والمبيعات التجريبية (رفع ومزامنة محاكاة).',
+    'Supervisor Directives': 'كل توجيهات المشرف وحالتها: جديد ← تم الاطلاع ← تم التنفيذ. التوجيه يعمل على الطلب نفسه، وهذه القائمة للمتابعة فقط.',
+    'Availability Rule': 'كيف نحسب الكمية المتاحة للتحويل في كل صيدلية. اضبط المعاملات أو اختر قالباً جاهزاً، وشاهد أثر ذلك على كل صنف قبل الحفظ.'
   };
   K.bi = (en, cls) => { const a = K.arOf(en); return a ? `<span class="bi ${cls || ''}"><span class="biAr" dir="rtl" lang="ar">${esc(a)}</span><small class="biEn">${esc(en)}</small></span>` : esc(en); };
 
@@ -165,7 +167,12 @@
     'Waiting for Driver': 'gray', 'Picked Up by Driver': 'purple', 'Pickup not recorded': 'none' };
   K.chip = (s, tone) => { if (s === '—') return '<span class="faint">—</span>'; const a = K.arOf(s); return `<span class="chip c-${tone || ST[s] || 'gray'}${a ? ' arChip' : ''}" data-en="${esc(s)}" title="${esc(s)}"${a ? ' dir="rtl" lang="ar"' : ''}>${esc(a || s)}</span>`; };
   K.adminChip = (key) => key ? `<span class="chip c-${key === 'done' ? 'green' : 'amber'} ar" dir="rtl">${esc(PFT.ADMIN_STATE[key])}</span>` : '';
-  K.bulkTag = (req) => req.bulkId ? `<span class="tag t-purple" title="Supervisor bulk transfer">${I('layers')}${esc(req.bulkId)}</span>` : '';
+  K.bulkTag = (req) => (req.bulkId ? `<span class="tag t-purple" title="Supervisor bulk transfer">${I('layers')}${esc(req.bulkId)}</span>` : '') + K.dirTag(req);
+  /** V3.1: «بأمر المشرف» badge while a supervisor directive is in force on the transfer. */
+  K.dirTag = (req) => { const st = PFT.app && PFT.app.S && PFT.app.S(); return st && PFT.activeDirective && PFT.activeDirective(st, req.id) ? `<span class="tag t-red dirTag" dir="rtl" lang="ar" title="Supervisor directive">${I('gavel')}بأمر المشرف</span>` : ''; };
+  const DIR_TONE = { new: 'red', seen: 'amber', done: 'green', superseded: 'gray' };
+  K.DIR_TONE = DIR_TONE;
+  K.dirChip = (st) => `<span class="chip c-${DIR_TONE[st]} ar dirChip" dir="rtl" lang="ar" data-st="${st}">${esc(PFT.DIRECTIVE_STATUS[st])}</span>`;
   K.STATUS_COLORS = { 'Pending Transfer': '#E0A21B', 'Awaiting Delivery': '#8B5CF6', 'Completed': '#1F9D68', 'Rejected': '#D64545', 'Cancelled': '#98A2B3' };
 
   K.copyBtn = (text) => `<button type="button" class="copy" title="Copy" aria-label="Copy ${esc(text)}" data-act="copy" data-text="${esc(text)}">${I('copy')}</button>`;

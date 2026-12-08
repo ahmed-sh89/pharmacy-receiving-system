@@ -52,6 +52,18 @@ This document belongs to the prototype only. It does not change PharmFlow checkp
 
 Handoff pack (Arabic) in `docs/`: 01 one-page guide, 02 technology-independent spec V3, 03 proposed data tables (SharePoint Lists / Excel), 04 how to reuse the ideas in the current dashboard (minimal and stronger paths, plus a ready AI prompt).
 
+## 3d. V3.1 — supervisor directives and adjustable availability rule (owner approval, 8 Dec 2026)
+1. **«توجيه من المشرف»** (`directives.js`, `state.directives`, schema v7): a separate high-priority record that acts on the transfer itself.
+   - Four actions only, each with a note and an optional due date: نفذ التحويل (EXECUTE), حوّل كمية معينة (QTY), أعد فتح الطلب (REOPEN), ألغِ الطلب (CANCEL).
+   - Effects: EXECUTE/QTY approve the open gap as revisions awaiting a TO once the supplier has decided (stock-checked); before a decision, QTY pre-fills the decision workspace. REOPEN uncancels, or resets an undecided-without-TO request to «طلب» (old decision kept in line history), or reopens closed/non-transferred quantity after a TO. CANCEL only before any TO (reason «بقرار من المشرف», not selectable by pharmacies).
+   - Status derived, never typed: جديد ← تم الاطلاع (`ackDirective`) ← تم التنفيذ (TO after the directive and nothing remaining). A newer directive supersedes an open one.
+   - Pharmacy: persistent red banner until «تم الاطلاع», «بأمر المشرف» badge, directive transfers listed first in Incoming, sidebar «توجيهات المشرف» with counter. Supervisor: four buttons in the transfer drawer and register detail row, status per directive, the same follow-up list. High-priority red notification. Every directive and acknowledgement is audited with the supervisor's name and time. Reset and fresh trial clear directives. The «الآن» banner offers the directive path after submission.
+2. **«معادلة المتاح»** (new supervisor screen; the policy card moved out of Data Management). Levels 1 and 2 only, no free-form formulas:
+   - Parameters: coverage days, sales period 60/90/180 days, minimum kept units, optional coverage days per category (fictional categories added to products).
+   - Templates: بحسب المبيعات (default, unchanged numbers), بحسب الاستهلاك, رصيد راكد فقط. 90/180-day sales and consumption are deterministic simulations derived from the 60-day data.
+   - Per-item breakdown for a chosen pharmacy (stock, usage, daily average, coverage, kept, committed, available now → new) and a manual per-item override (`setOverride`, audited, removable). Policy history keeps before/after of all parameters.
+   - The UI and docs state clearly that the current formula is an illustrative assumption, not the supervisor's real rule. Questions for the supervisor are in `docs/05_أسئلة_للمشرف_عن_معادلة_المتاح.md`.
+
 ## 4. Pharmacy workflow
 **Find Stock.** The search field is the dominant element (code, barcode or name). Compact KPIs: Your Stock, Your Sales, Available Pharmacies. Table: Pharmacy · Stock · Sales (period) · Suggested Qty · Requested Qty · Add. Movement, reserved, badges, bars and Action Required cards were removed. Missing sales shows a warning and no recommendation; Add is disabled when Suggested is 0.
 
@@ -81,7 +93,7 @@ Handoff pack (Arabic) in `docs/`: 01 one-page guide, 02 technology-independent s
 
 ## 7. Transfer Policy formula
 `Avg Daily = Sales ÷ actual period days` · `Retained = max(Min Units, ⌈Avg Daily × Coverage Days⌉)` · `Effective = Stock − commitments` · `Suggested = max(0, Effective − Retained)`.
-Defaults: Coverage 30 days, Min Units 2 (ranges 0–180 and 0–500). "Rounded up" is applied to the product Avg Daily × Coverage Days (assumption). Missing sales → warning, no recommendation. Live preview per item, explicit confirmation, history preserved, carts revalidated.
+V3.1: this is the default template «بحسب المبيعات» and an illustrative assumption; templates, sales period, per-category coverage and manual overrides are in section 3d. Defaults: Coverage 30 days, Min Units 2 (ranges 0–180 and 0–500). "Rounded up" is applied to the product Avg Daily × Coverage Days (assumption). Missing sales → warning, no recommendation. Live preview per item, explicit confirmation, history preserved, carts revalidated.
 
 ## 8. Supervisor
 - **Overview:** 6 KPIs (Total Requests, Pending Transfer, Awaiting Delivery, Completed, Rejected, Active Pharmacies), status donut (clickable), Pharmacy Overview (pending supplier actions, outstanding receiving, sent, received, fulfillment), Recent Transfers, one period selector. The horizontal bar chart was removed.
@@ -117,8 +129,8 @@ Separate Stock Data and Sales Data cards (last update, snapshot/period, records,
 - Not implemented (out of prototype scope): server persistence, real authorization, ERP verification of TO numbers, email delivery, Handheld layout, multi-region supervisors.
 
 ## 13. Test results (7 December 2026)
-- `node --test prototypes/pharmacy-transfers/tests/domain.test.cjs` → **24/24 pass** (V3 adds simple receiving with shortage mark and benefit measurement; seed coherence, search, policy formula, missing sales, strict cumulative Suggested, idempotent per-supplier submit, policy revalidation, TO rule, combined approval, split TOs, closure, optional pickup, receiving and discrepancy, admin actions and permissions, instruction decline, review and internal audit, bulk validation and creation, fulfillment rate, data updates without double deduction, history/export selector, atomic store and namespaced reset, isolation scan).
-- `node prototypes/pharmacy-transfers/tests/e2e.cjs <url>` → **32/32 pass** (V3: point 17 simple receiving, point 32 guided fresh trial end to end): points 1–30 at 1366×768 (point 18 also asserts no clipped Outgoing buttons/chips, Arabic labels and the journey stepper) plus point 31 on mobile 390×844 (welcome hint, ☰ menu, switch, card tables, full-screen details, cart sheet, no overflow on 10 screens). Desktop flow (one consolidated flow across pharmacy, supplier and supervisor accounts; no horizontal overflow on all 10 screens; all requests same-origin; no blocked requests; no console errors).
+- `node --test prototypes/pharmacy-transfers/tests/domain.test.cjs` → **26/26 pass** (V3.1 adds 13c supervisor directives and 13d availability rule; V3 adds simple receiving with shortage mark and benefit measurement; seed coherence, search, policy formula, missing sales, strict cumulative Suggested, idempotent per-supplier submit, policy revalidation, TO rule, combined approval, split TOs, closure, optional pickup, receiving and discrepancy, admin actions and permissions, instruction decline, review and internal audit, bulk validation and creation, fulfillment rate, data updates without double deduction, history/export selector, atomic store and namespaced reset, isolation scan).
+- `node prototypes/pharmacy-transfers/tests/e2e.cjs <url>` → **33/33 pass** (V3.1: point 33 directive path inside the guided trial plus the availability rule; points 30–31 now cover 14 screens; V3: point 17 simple receiving, point 32 guided fresh trial end to end): points 1–30 at 1366×768 (point 18 also asserts no clipped Outgoing buttons/chips, Arabic labels and the journey stepper) plus point 31 on mobile 390×844 (welcome hint, ☰ menu, switch, card tables, full-screen details, cart sheet, no overflow on 10 screens). Desktop flow (one consolidated flow across pharmacy, supplier and supervisor accounts; no horizontal overflow on all 10 screens; all requests same-origin; no blocked requests; no console errors).
 - Main PharmFlow build (`npx vite build`) unchanged; `tests/security-source-hardening.test.cjs` and `tests/startup-staging-build.test.cjs` pass.
 
 ## 14. Next action

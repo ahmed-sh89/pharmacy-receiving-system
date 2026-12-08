@@ -51,20 +51,49 @@
     return c;
   };
 
-  /** Transparent provisional policy (documented as a demo assumption). */
+  /** Availability-rule templates (V3.1). The default is an illustrative assumption, not the supervisor's real rule. */
+  PFT.TEMPLATES = Object.freeze({
+    sales: { label: 'بحسب المبيعات', desc: 'يُحتفظ في الصيدلية بما يغطي متوسط المبيعات لعدد أيام التغطية، والباقي متاح للتحويل.' },
+    consumption: { label: 'بحسب الاستهلاك', desc: 'مثل «بحسب المبيعات» لكن على الاستهلاك الكلي (مبيعات + صرف داخلي). بيانات الاستهلاك هنا محاكاة.' },
+    idle: { label: 'رصيد راكد فقط', desc: 'لا يُتاح للتحويل إلا الصنف الذي لم يُبع خلال الفترة، بعد ترك الحد الأدنى.' }
+  });
+  PFT.PERIODS = Object.freeze([60, 90, 180]);
+  /** Units sold (or consumed) in the chosen period. Only the 60-day sales are loaded data; 90/180 days and
+   * consumption are simulated from them (deterministic), as documented in the handoff pack. */
+  PFT.usageOf = (state, pid, code, template, periodDays) => {
+    const s = PFT.salesOf(state, pid, code);
+    if (s == null) return null;
+    const base = state.salesData.period.days;
+    const days = periodDays || base;
+    let u = template === 'consumption' ? s * PFT.hashFactor('c|' + pid + code, 1.05, 1.35) : s;
+    if (days !== base) u = u / base * days * PFT.hashFactor('p' + days + '|' + pid + code, 0.85, 1.15);
+    return template === 'consumption' || days !== base ? Math.round(u) : s;
+  };
+  const fullPolicy = (state, p) => Object.assign({ template: 'sales', periodDays: state.salesData.period.days, categoryCover: {}, overrides: {} }, p || state.policy);
+  PFT.coverFor = (state, code, policy) => { const P = fullPolicy(state, policy), cat = (PFT.product(state, code) || {}).category; return P.categoryCover && P.categoryCover[cat] != null ? P.categoryCover[cat] : P.coverDays; };
+
+  /** Transparent availability calculation for one pharmacy and item, with the supervisor's manual override. */
   PFT.policyCalc = (state, pid, code, opts) => {
     opts = opts || {};
-    const policy = opts.policy || state.policy;
+    const P = fullPolicy(state, opts.policy);
     const stock = PFT.stockOf(state, pid, code);
     const sales = PFT.salesOf(state, pid, code);
     if (stock == null) return null;
-    const days = state.salesData.period.days;
     const committed = PFT.commitments(state, pid, code, opts.exceptRequestId);
     const effective = Math.max(0, stock - committed);
-    if (sales == null) return { stock, sales: null, committed, effective, retained: null, suggested: null, avgDaily: null, missingSales: true };
-    const avgDaily = sales / days;
-    const retained = Math.max(policy.minUnits, Math.ceil(avgDaily * policy.coverDays));
-    return { stock, sales, committed, effective, retained, avgDaily, suggested: Math.max(0, effective - retained), missingSales: false };
+    const cover = PFT.coverFor(state, code, P), usage = PFT.usageOf(state, pid, code, P.template, P.periodDays);
+    const ov = P.overrides ? P.overrides[pid + '|' + code] : null;
+    const out = { stock, sales, committed, effective, cover, template: P.template, periodDays: P.periodDays, usage, category: (PFT.product(state, code) || {}).category, override: ov || null, overridden: false };
+    let calc;
+    if (usage == null) calc = { retained: null, suggested: null, avgDaily: null, missingSales: true };
+    else {
+      const avgDaily = usage / P.periodDays;
+      const retained = P.template === 'idle' ? (usage > 0 ? stock : P.minUnits) : Math.max(P.minUnits, Math.ceil(avgDaily * cover));
+      calc = { avgDaily, retained, suggested: Math.max(0, effective - retained), missingSales: false };
+    }
+    Object.assign(out, calc, { computed: calc.suggested });
+    if (ov) Object.assign(out, { suggested: Math.min(ov.qty, effective), overridden: true, missingSales: false });
+    return out;
   };
 
   PFT.regionPharmacies = (state, regionId) => state.pharmacies.filter(p => p.regionId === regionId);

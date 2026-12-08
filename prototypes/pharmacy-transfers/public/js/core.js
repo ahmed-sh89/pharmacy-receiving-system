@@ -32,7 +32,8 @@
     { id: 'NO_LONGER_NEEDED', label: 'لم يعد الصنف مطلوباً' },
     { id: 'SOURCED_ELSEWHERE', label: 'تم توفيره من صيدلية أخرى' },
     { id: 'ENTERED_IN_ERROR', label: 'تم إدخال الطلب بالخطأ' },
-    { id: 'OTHER', label: 'سبب آخر' }
+    { id: 'OTHER', label: 'سبب آخر' },
+    { id: 'SUPERVISOR', label: 'بقرار من المشرف', supervisorOnly: true }
   ]);
   /** Supervisor administrative actions (single contextual "إجراء إداري" button). */
   PFT.ADMIN_TYPES = Object.freeze({
@@ -64,6 +65,12 @@
   PFT.nextId = (state, kind, prefix, width) => {
     state.meta.seq[kind] = (state.meta.seq[kind] || 0) + 1;
     return `${prefix}${PFT.pad(state.meta.seq[kind], width)}`;
+  };
+  /** Stable pseudo-random factor in [min, max] for a key (simulated data that never changes between renders). */
+  PFT.hashFactor = (key, min, max) => {
+    let h = 2166136261;
+    for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return min + ((h >>> 0) % 1000) / 1000 * (max - min);
   };
   PFT.sum = (arr, f) => arr.reduce((t, x) => t + (f ? f(x) : x), 0);
 

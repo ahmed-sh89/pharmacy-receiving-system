@@ -44,7 +44,7 @@
       const waiting = r.status === 'Pending Transfer' ? K.waitText(r.req.createdAt, n) : '';
       return `<tr data-act="toggle" data-key="t-${r.req.id}" class="${open ? 'openRow' : ''}"><td><span class="chev ${open ? 'open' : ''}">${I('chev')}</span></td><td class="nowrap">${K.fmtShort(r.req.createdAt)}${waiting ? `<small class="block waitTxt">${I('clock')}${waiting}</small>` : ''}</td><td>${X.reqCell(r, true)}</td><td>${K.route(r.to, r.from)}</td>
         <td class="num">${r.totals.requested}</td><td class="num">${r.totals.shipped}</td><td><div class="chips">${K.chip(r.status)}${r.partial ? K.chip('Partial', 'amber') : ''}${K.adminChip(r.admin)}</div></td><td>${K.chip(r.receiving)}${shortOf(r) ? `<span class="shortMark ar">استلام أقل بـ ${shortOf(r)}</span>` : ''}</td></tr>
-        ${open ? `<tr class="detailRow"><td></td><td colspan="7">${X.lineDetail(r)}<div class="row gap mt8"><span class="faint">TO</span>${X.tosCell(r)}<span class="grow"></span>${btn('Open Details', 'drawer', { cls: 'sm ghost', icon: 'eye', data: { id: r.req.id } })}${btn('', 'drawer', { cls: 'sm adminBtn', data: { id: r.req.id, focus: 'admin' }, html: `${I('gavel')}<span class="ar" dir="rtl">إجراء إداري</span>` })}</div></td></tr>` : ''}`;
+        ${open ? `<tr class="detailRow"><td></td><td colspan="7">${X.lineDetail(r)}<div class="row gap mt8"><span class="faint">TO</span>${X.tosCell(r)}<span class="grow"></span>${btn('Open Details', 'drawer', { cls: 'sm ghost', icon: 'eye', data: { id: r.req.id } })}${btn('', 'drawer', { cls: 'sm dirOpenBtn', data: { id: r.req.id, focus: 'directive' }, html: `${I('gavel')}<span class="ar" dir="rtl">توجيه من المشرف</span>` })}${btn('', 'drawer', { cls: 'sm adminBtn', data: { id: r.req.id, focus: 'admin' }, html: `${I('gavel')}<span class="ar" dir="rtl">إجراء إداري</span>` })}</div></td></tr>` : ''}`;
     }).join('') : `<tr><td colspan="9">${empty('لا توجد تحويلات مطابقة', '', 'list')}</td></tr>`;
     return `${pageHead('Transfers', '')}<div class="card">${filters}<table class="tbl hover"><thead><tr><th style="width:28px"></th><th>Date</th><th>Request</th><th>Direction</th><th class="num">Requested Qty</th><th class="num">Transferred Qty</th><th>Status</th><th>Receiving</th></tr></thead><tbody>${body}</tbody></table></div>`;
   };
@@ -191,11 +191,6 @@
   V.data = function () {
     const s = S(), d = PFT.dataSummary(s, X.now());
     const fTone = (f) => f === 'Fresh' ? 'green' : f === 'Ageing' ? 'amber' : 'red';
-    const pol = ui.policy = ui.policy || { coverDays: String(s.policy.coverDays), minUnits: String(s.policy.minUnits) };
-    const draft = { coverDays: PFT.toQty(pol.coverDays), minUnits: PFT.toQty(pol.minUnits) };
-    const validDraft = Number.isInteger(draft.coverDays) && draft.coverDays >= 0 && draft.coverDays <= 180 && Number.isInteger(draft.minUnits) && draft.minUnits >= 0 && draft.minUnits <= 500;
-    const changed = validDraft && (draft.coverDays !== s.policy.coverDays || draft.minUnits !== s.policy.minUnits);
-    const preview = validDraft ? PFT.policyPreview(s, ui.account, ui.policyItem, Object.assign({}, s.policy, draft)) : [];
     const card = (title, icon, tone, rowsHtml, actions) => `<div class="card dataCard t-${tone}"><div class="cardHead">${I(icon)}<h3>${title}</h3></div><div class="cardBody"><dl class="dl">${rowsHtml}</dl><div class="row gap wrap mt8">${actions}</div></div></div>`;
     const sim = ui.forms.simFail ? 'checked' : '';
     return `${pageHead('Data Management', 'Stock and Sales data used for Suggested Qty. Updates never change transfer records.')}
@@ -207,17 +202,61 @@
       <div class="card"><div class="cardBody row gap wrap">${btn('Upload Combined File', 'dataUpd', { cls: 'primary', icon: 'upload', data: { m: 'UPLOAD_COMBINED' } })}${btn('Sync Now', 'dataUpd', { cls: 'ghost', icon: 'refresh', data: { m: 'SYNC' } })}
         <label class="check"><input type="checkbox" data-act-change="simFail" ${sim}> Simulate a failed update</label><span class="grow"></span><span class="faint">Future sources: ${PFT.FUTURE_SOURCES.map(esc).join(' · ')}</span></div></div>
       <div class="card"><div class="cardHead"><h3>Update History</h3></div><table class="tbl compact"><thead><tr><th>Update</th><th>Time</th><th>Method</th><th>By</th><th>Result</th><th>Details</th></tr></thead><tbody>
-        ${d.history.map(h => `<tr><td class="mono">${h.id}</td><td>${K.fmtShort(h.at)}</td><td>${esc(h.method)}</td><td>${esc(h.by)}</td><td>${K.chip(h.status, h.status === 'Success' ? 'green' : 'red')}</td><td>${h.status === 'Success' ? `${h.stockRecords != null ? h.stockRecords + ' stock records' : ''}${h.stockRecords != null && h.salesRecords != null ? ' · ' : ''}${h.salesRecords != null ? h.salesRecords + ' sales records' : ''}` : K.ar(h.note)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="card policyCard"><div class="cardHead">${I('sliders')}<h3>Transfer Policy</h3><span class="grow"></span><span class="faint">Current: ${s.policy.coverDays} coverage days · min ${s.policy.minUnits} units</span></div><div class="cardBody">
-        <div class="formula"><code>Avg Daily = Sales ÷ ${s.salesData.period.days} days</code><code>Retained = max(Min Units, ⌈Avg Daily × Coverage Days⌉)</code><code>Effective = Stock − open commitments</code><code>Suggested = max(0, Effective − Retained)</code></div>
-        <div class="row gap wrap mt12"><label class="fl">Coverage days<input class="input qty ${X.hasErr('pol', 'coverDays') ? 'bad' : ''}" data-bind="policy|coverDays" data-rr value="${esc(pol.coverDays)}" inputmode="numeric"></label><label class="fl">Min Units<input class="input qty ${X.hasErr('pol', 'minUnits') ? 'bad' : ''}" data-bind="policy|minUnits" data-rr value="${esc(pol.minUnits)}" inputmode="numeric"></label>
-          <label class="fl">Preview item<select class="input" data-bind="policyItem" data-rr>${s.products.map(p => `<option value="${p.code}" ${p.code === ui.policyItem ? 'selected' : ''}>${p.code} · ${esc(p.name)}</option>`).join('')}</select></label><span class="grow"></span>
-          ${btn('Save Policy', 'modal', { cls: 'primary', icon: 'check', data: { key: 'policy' }, disabled: !changed, id: 'savePolicy' })}</div>${fe('pol', 'coverDays')}${fe('pol', 'minUnits')}
-        ${validDraft ? '' : `<div class="fieldErr">${K.ar('أيام التغطية بين 0 و180، والحد الأدنى للوحدات بين 0 و500.')}</div>`}
-        <table class="tbl compact mt8"><thead><tr><th>Pharmacy</th><th class="num">Stock</th><th class="num">Sales</th><th class="num">Committed</th><th class="num">Retained (now → new)</th><th class="num">Suggested (now → new)</th></tr></thead><tbody>
-          ${preview.map(x => { const ch = x.cur.suggested !== x.next.suggested; return `<tr><td>${K.pharm(x.pharmacy, true)}</td><td class="num">${x.cur.stock}</td><td class="num">${x.cur.sales == null ? '<span class="warnTxt">missing</span>' : x.cur.sales}</td><td class="num">${x.cur.committed}</td><td class="num">${x.cur.retained == null ? '—' : x.cur.retained} → ${x.next.retained == null ? '—' : x.next.retained}</td><td class="num">${x.cur.suggested == null ? '—' : x.cur.suggested} → <b class="${ch ? (x.next.suggested > x.cur.suggested ? 'posTxt' : 'negTxt') : ''}">${x.next.suggested == null ? '—' : x.next.suggested}</b></td></tr>`; }).join('')}</tbody></table>
-        ${s.policyHistory.length ? `<div class="sec"><h4>${I('history')}Policy History</h4>${s.policyHistory.slice().reverse().map(h => `<div class="hint">${K.fmtDT(h.at)} · ${esc(h.by)} · ${h.from.coverDays}d / ${h.from.minUnits}u → <b>${h.to.coverDays}d / ${h.to.minUnits}u</b></div>`).join('')}</div>` : ''}</div></div>`;
+        ${d.history.map(h => `<tr><td class="mono">${h.id}</td><td>${K.fmtShort(h.at)}</td><td>${esc(h.method)}</td><td>${esc(h.by)}</td><td>${K.chip(h.status, h.status === 'Success' ? 'green' : 'red')}</td><td>${h.status === 'Success' ? `${h.stockRecords != null ? h.stockRecords + ' stock records' : ''}${h.stockRecords != null && h.salesRecords != null ? ' · ' : ''}${h.salesRecords != null ? h.salesRecords + ' sales records' : ''}` : K.ar(h.note)}</td></tr>`).join('')}</tbody></table></div>`;
   };
+
+  /* ---------- V3.1 «معادلة المتاح» (levels 1 and 2: parameters + templates; no free-form formulas) ---------- */
+  const PERIOD_LABEL = { 60: 'شهران (البيانات المرفوعة)', 90: '3 أشهر (محاكاة)', 180: '6 أشهر (محاكاة)' };
+  const ruleDraft = (s) => {
+    const p = s.policy;
+    const pol = ui.policy = ui.policy || { template: p.template || 'sales', coverDays: String(p.coverDays), periodDays: String(p.periodDays || s.salesData.period.days), minUnits: String(p.minUnits), cat: Object.fromEntries(Object.entries(p.categoryCover || {}).map(([k, v]) => [k, String(v)])) };
+    const d = { template: pol.template, coverDays: PFT.toQty(pol.coverDays), periodDays: Number(pol.periodDays), minUnits: PFT.toQty(pol.minUnits), categoryCover: {} };
+    let ok = Number.isInteger(d.coverDays) && d.coverDays >= 0 && d.coverDays <= 180 && Number.isInteger(d.minUnits) && d.minUnits >= 0 && d.minUnits <= 500;
+    Object.entries(pol.cat || {}).forEach(([k, v]) => { if (v === '' || v == null) return; const n = PFT.toQty(v); if (!Number.isInteger(n) || n < 0 || n > 180) ok = false; else d.categoryCover[k] = n; });
+    const cur = { template: p.template || 'sales', coverDays: p.coverDays, periodDays: p.periodDays || s.salesData.period.days, minUnits: p.minUnits, categoryCover: p.categoryCover || {} };
+    const changed = ok && JSON.stringify([d.template, d.coverDays, d.periodDays, d.minUnits, d.categoryCover]) !== JSON.stringify([cur.template, cur.coverDays, cur.periodDays, cur.minUnits, cur.categoryCover]);
+    return { pol, d, ok, changed, cur };
+  };
+  X.ruleDraft = ruleDraft;
+  const formulaOf = (tpl, periodDays) => tpl === 'idle'
+    ? ['إذا بيع الصنف خلال الفترة: المتاح = 0', 'إذا لم يُبع: المتاح = الرصيد الفعلي − الحد الأدنى']
+    : [`متوسط يومي = ${tpl === 'consumption' ? 'الاستهلاك' : 'المبيعات'} ÷ ${periodDays} يوماً`, 'يُحتفظ به = متوسط يومي × أيام التغطية (مقرّباً لأعلى)، ولا يقل عن الحد الأدنى', 'الرصيد الفعلي = الرصيد − الالتزامات المفتوحة', 'المتاح = الرصيد الفعلي − يُحتفظ به'];
+  V.rule = function () {
+    const s = S(), { pol, d, ok, changed } = ruleDraft(s), draftPolicy = Object.assign({}, s.policy, d);
+    const pid = ui.ruleP || 'P002', p = PFT.pharmacy(s, pid), q = (ui.ruleQ || '').trim().toLowerCase();
+    const rows = s.products.filter(pr => !q || pr.code.includes(q) || pr.name.toLowerCase().includes(q) || (pr.category || '').includes(q))
+      .map(pr => ({ pr, cur: PFT.policyCalc(s, pid, pr.code), next: PFT.policyCalc(s, pid, pr.code, { policy: draftPolicy }) })).filter(x => x.cur);
+    const n = (v) => v == null ? '—' : v;
+    const ov = ui.rule || {};
+    const tplCards = Object.entries(PFT.TEMPLATES).map(([k, t]) => `<button type="button" class="tplCard ${pol.template === k ? 'on' : ''}" data-act="ruleTpl" data-key="${k}" id="tpl-${k}" aria-pressed="${pol.template === k}"><b class="ar" dir="rtl">${esc(t.label)}</b><small class="ar" dir="rtl">${esc(t.desc)}</small></button>`).join('');
+    const cats = PFT.CATEGORIES.map(c => `<label class="fl catFl ar">${esc(c)}<input class="input qty ${X.hasErr('pol', 'cat|' + c) ? 'bad' : ''}" data-bind="policy|cat|${c}" data-rr value="${esc((pol.cat || {})[c] || '')}" placeholder="${esc(pol.coverDays)}" inputmode="numeric"></label>`).join('');
+    return `${pageHead('Availability Rule', '')}
+      <div class="note amber ruleNote" id="ruleDisclaimer">${I('alert')}${K.ar('افتراض توضيحي للتجربة فقط، وليس معادلة المشرف الفعلية. المعادلة الحالية: المتاح = الرصيد − (متوسط البيع اليومي × أيام التغطية) مع ترك حد أدنى، والصنف الذي لم يُبع متاح بالكامل بعد الحد الأدنى. سنعتمد قاعدتك الحقيقية بعد إجابتك على أسئلة ملف التسليم. لا يمكن كتابة معادلة حرة: الضبط بالمعاملات والقوالب فقط حتى تبقى النتائج مفهومة وقابلة للمراجعة.')}</div>
+      <div class="card policyCard"><div class="cardHead">${I('sliders')}<h3 class="ar">ضبط المعادلة</h3><span class="grow"></span><span class="faint ar" dir="rtl">الحالية: ${esc((PFT.TEMPLATES[s.policy.template] || PFT.TEMPLATES.sales).label)} · ${s.policy.coverDays} يوم تغطية · حد أدنى ${s.policy.minUnits}</span></div><div class="cardBody">
+        <h4 class="ar lvl">المستوى 2: اختر قالباً جاهزاً</h4><div class="tplCards">${tplCards}</div>
+        <h4 class="ar lvl">المستوى 1: المعاملات</h4>
+        <div class="row gap wrap"><label class="fl ar">أيام التغطية<input class="input qty ${X.hasErr('pol', 'coverDays') ? 'bad' : ''}" data-bind="policy|coverDays" data-rr value="${esc(pol.coverDays)}" inputmode="numeric" ${pol.template === 'idle' ? 'disabled' : ''}></label>
+          <label class="fl ar">فترة متوسط البيع<select class="input" data-bind="policy|periodDays" data-rr id="rulePeriod">${PFT.PERIODS.map(v => `<option value="${v}" ${String(v) === String(pol.periodDays) ? 'selected' : ''}>${PERIOD_LABEL[v]}</option>`).join('')}</select></label>
+          <label class="fl ar">الحد الأدنى في الصيدلية<input class="input qty ${X.hasErr('pol', 'minUnits') ? 'bad' : ''}" data-bind="policy|minUnits" data-rr value="${esc(pol.minUnits)}" inputmode="numeric"></label><span class="grow"></span>
+          ${btn('Save Policy', 'modal', { cls: 'primary', data: { key: 'policy' }, disabled: !changed, id: 'savePolicy', html: `${I('check')}<span class="btnAr">حفظ المعادلة</span>` })}</div>${fe('pol', 'coverDays')}${fe('pol', 'minUnits')}${fe('pol', 'periodDays')}${fe('pol', 'template')}
+        ${ok ? '' : `<div class="fieldErr">${K.ar('أيام التغطية بين 0 و180، والحد الأدنى للوحدات بين 0 و500.')}</div>`}
+        <details class="catBox" ${Object.keys(d.categoryCover).length ? 'open' : ''}><summary class="ar">اختياري: أيام تغطية مختلفة لكل فئة (اتركها فارغة لاستخدام القيمة العامة)</summary><div class="row gap wrap mt8">${cats}</div></details>
+        <div class="formula ar" dir="rtl">${formulaOf(d.template, d.periodDays || 60).map(f => `<code>${esc(f)}</code>`).join('')}</div>
+        ${Number(pol.periodDays) !== s.salesData.period.days || pol.template === 'consumption' ? `<div class="hint ar">${K.ar('مبيعات 3 و6 أشهر والاستهلاك قيم محاكاة مشتقة من بيانات الشهرين المرفوعة، لتوضيح الفكرة فقط.')}</div>` : ''}
+        <div class="row gap wrap mt12 ruleFilter"><label class="fl ar">الصيدلية<select class="input" data-bind="ruleP" data-rr id="ruleP">${PFT.regionPharmacies(s, me().regionId).map(x => `<option value="${x.id}" ${x.id === pid ? 'selected' : ''}>صيدلية ${x.code}</option>`).join('')}</select></label>
+          <label class="fl ar grow">بحث<input class="input" data-bind="ruleQ" data-act-input="debounce" value="${esc(ui.ruleQ || '')}" placeholder="كود الصنف أو اسمه أو الفئة"></label></div>
+        <h4 class="ar lvl">تفصيل الحساب لكل صنف في صيدلية ${esc(p.code)} (قبل ← بعد التعديل)</h4>
+        <table class="tbl compact mt8 ruleTbl"><thead><tr><th>Item</th><th>Category</th><th class="num">Stock</th><th class="num">Usage</th><th class="num">Daily Avg</th><th class="num">Coverage</th><th class="num">Kept</th><th class="num">Committed</th><th class="num">Available</th><th>Override</th></tr></thead><tbody>
+          ${rows.map(({ pr, cur, next }) => { const ch = cur.suggested !== next.suggested, key = pid + '|' + pr.code, o = (s.policy.overrides || {})[key];
+            return `<tr class="${o ? 'ovRow' : ''}"><td><bdi dir="ltr" class="mono">${pr.code}</bdi> ${esc(pr.name)}</td><td class="ar" dir="rtl">${esc(pr.category || '—')}</td><td class="num">${cur.stock}</td><td class="num">${next.usage == null ? '<span class="warnTxt">لا توجد</span>' : next.usage}</td><td class="num">${next.avgDaily == null ? '—' : next.avgDaily.toFixed(2)}</td><td class="num">${d.template === 'idle' ? '—' : next.cover + ' يوم'}</td><td class="num">${n(next.retained)}</td><td class="num">${cur.committed}</td>
+              <td class="num">${n(cur.suggested)} → <b class="${ch ? (next.suggested > cur.suggested ? 'posTxt' : 'negTxt') : ''}">${n(next.suggested)}</b>${o ? `<small class="block ovTag ar">تعديل يدوي (المحسوب ${n(next.computed)})</small>` : ''}</td>
+              <td><div class="ovCell"><input class="input qty sm" data-bind="rule|${pr.code}" value="${esc(ov[pr.code] != null ? ov[pr.code] : (o ? o.qty : ''))}" placeholder="—" inputmode="numeric" aria-label="Override ${esc(pr.name)}" id="ov-${pr.code}">${btn('', 'ruleOv', { cls: 'xs ghost', data: { code: pr.code }, html: '<span class="btnAr">حفظ</span>', id: 'ovSave-' + pr.code })}${o ? btn('', 'ruleOvClear', { cls: 'xs ghost', data: { code: pr.code }, html: '<span class="btnAr">إزالة</span>' }) : ''}</div></td></tr>`; }).join('')}</tbody></table>${fe('ov', 'override')}
+        ${K.ar('«تعديل يدوي»: يحدد المشرف الكمية المتاحة لصنف في صيدلية بعينها (مثلاً كمية محجوزة لعميل). يُسجَّل في السجل ويُلغى بزر «إزالة».', 'hint block')}
+        ${s.policyHistory.length ? `<div class="sec"><h4>${I('history')}Policy History</h4>${s.policyHistory.slice().reverse().map(h => `<div class="hint ar" dir="rtl">${K.fmtDT(h.at)} · ${esc(h.by)} · ${esc((PFT.TEMPLATES[h.from.template] || PFT.TEMPLATES.sales).label)} ${h.from.coverDays} يوم / حد أدنى ${h.from.minUnits} ← <b>${esc((PFT.TEMPLATES[h.to.template] || PFT.TEMPLATES.sales).label)} ${h.to.coverDays} يوم / حد أدنى ${h.to.minUnits}${h.to.periodDays ? ` / فترة ${h.to.periodDays} يوم` : ''}</b></div>`).join('')}</div>` : ''}</div></div>`;
+  };
+  A.ruleTpl = (el) => { ruleDraft(S()); ui.policy.template = el.dataset.key; };
+  A.ruleOv = (el) => { const c = el.dataset.code, v = (ui.rule || {})[c]; if (act('setOverride', { pharmacyId: ui.ruleP || 'P002', code: c, qty: v == null ? '' : v }, (r) => r ? ['تم حفظ التعديل اليدوي', `${PFT.itemName(S(), c)}: المتاح ${r.qty}`, 'blue'] : ['تمت إزالة التعديل اليدوي', '', 'blue'], 'ov')) delete (ui.rule || {})[c]; };
+  A.ruleOvClear = (el) => { const c = el.dataset.code; if (act('setOverride', { pharmacyId: ui.ruleP || 'P002', code: c, qty: '' }, ['تمت إزالة التعديل اليدوي', PFT.itemName(S(), c), 'blue'], 'ov') && ui.rule) delete ui.rule[c]; };
   A.dataUpd = (el) => {
     const res = act('runDataUpdate', { method: el.dataset.m, simulateFailure: !!ui.forms.simFail });
     if (res) { if (res.status === 'Success') toast('تم تحديث البيانات (محاكاة)', `${res.method} — تم إعادة حساب الكميات المقترحة.`); else toast('فشل تحديث البيانات', res.note, 'red'); }
@@ -225,7 +264,7 @@
   A.ageStock = () => act('ageStock', { days: 5 }, ['أصبحت لقطة Stock قديمة (عرض تجريبي)', 'ستظهر للصيدليات رسالة تنبيه بالبيانات القديمة.', 'amber']);
   A.savePolicy = () => {
     const pol = ui.policy;
-    if (act('setPolicy', { coverDays: pol.coverDays, minUnits: pol.minUnits }, ['تم حفظ سياسة التحويل', 'تمت إعادة حساب الكميات المقترحة ومراجعة السلال الحالية.'], 'pol')) { ui.policy = null; ui.modal = null; }
+    if (act('setPolicy', { template: pol.template, coverDays: pol.coverDays, periodDays: pol.periodDays, minUnits: pol.minUnits, categoryCover: pol.cat || {} }, ['تم حفظ سياسة التحويل', 'تمت إعادة حساب الكميات المقترحة ومراجعة السلال الحالية.'], 'pol')) { ui.policy = null; ui.modal = null; }
     else ui.modal = null;
   };
 })(window);

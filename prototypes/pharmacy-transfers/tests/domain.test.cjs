@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const ROOT = path.join(__dirname, '..');
 const JS = path.join(ROOT, 'public', 'js');
-['core', 'inventory', 'cart', 'transfer', 'supervisor', 'bulk', 'selectors', 'outcomes', 'data-source', 'seed', 'store'].forEach(f => require(path.join(JS, f + '.js')));
+['core', 'inventory', 'cart', 'transfer', 'supervisor', 'bulk', 'selectors', 'outcomes', 'directives', 'data-source', 'seed', 'store'].forEach(f => require(path.join(JS, f + '.js')));
 const P = globalThis.PFT;
 
 const T0 = Date.parse('2026-12-07T08:00:00.000Z');
@@ -44,7 +44,7 @@ test('01 seed is coherent: statuses, KPIs, bulk batch and next references', () =
   assert.equal(s().bulks[0].id, 'BT-00001');
   assert.equal(s().bulks[0].requestIds.length, 4, 'one request per source/destination pair');
   assert.equal(s().meta.seq.request, 132);
-  assert.deepEqual(P.counters(s(), 'A001'), { cart: 0, incoming: 2, outgoing: 2 });
+  assert.deepEqual(P.counters(s(), 'A001'), { cart: 0, incoming: 2, outgoing: 2, directives: 1 });
   assert.ok(s().pharmacies.every((p, i) => p.code === String(i + 1).padStart(3, '0') && p.name === 'صيدلية ' + p.code) && s().pharmacies.length === 10, 'pharmacies are صيدلية 001…010');
   assert.ok(!/HHP/.test(JSON.stringify(s())), 'no real company codes');
   assert.ok(s().shipments.every(sh => /^TO-\d+$/.test(sh.to)), 'TO Number references only');
@@ -252,6 +252,88 @@ test('13b benefit measurement: 14/30-day classes, utilization, coverage warning,
   const cov = P.coverageNeed(s(), 'P001', '1078456');
   assert.equal(cov.target, Math.ceil(110 / 60 * 30));
   assert.equal(cov.need, Math.max(0, cov.target - cov.own - cov.open));
+});
+
+test('13c supervisor directives: 4 actions, acknowledgement, derived status, history, supersede, reset', () => {
+  const h = harness();
+  // Seeded: one acknowledged and one new directive on pharmacy 001.
+  assert.equal(P.unseenDirectives(h.s(), 'P001').length, 1);
+  const b = newRequest(h, 'Brufen', 3);
+  const lid = req(h.s(), b.id).lines[0].id;
+  fails(() => h.run('A001', 'issueDirective', { requestId: b.id, type: 'EXECUTE' }), 'FORBIDDEN');
+  fails(() => h.run('SUP', 'issueDirective', { requestId: b.id, type: 'X' }), 'BAD_TYPE');
+  fails(() => h.run('SUP', 'issueDirective', { requestId: b.id, type: 'EXECUTE', due: '2020-01-01' }), 'BAD_DUE');
+  // QTY on a pending request: stored and prefilled, no state change.
+  const d1 = h.run('SUP', 'issueDirective', { requestId: b.id, type: 'QTY', note: 'حوّل 2', lines: [{ lineId: lid, qty: 2 }] });
+  assert.equal(P.directiveStatus(h.s(), d1), 'new');
+  assert.equal(req(h.s(), b.id).lines[0].decision, 'pending');
+  const n = h.s().notifications.filter(x => x.type === 'DIRECTIVE' && x.directiveId === d1.id);
+  assert.equal(n.length, 1); assert.equal(n[0].priority, 'high'); assert.equal(n[0].to, b.supAcc);
+  fails(() => h.run('A001', 'ackDirective', { directiveId: d1.id }), 'FORBIDDEN');
+  h.run(b.supAcc, 'ackDirective', { directiveId: d1.id });
+  assert.equal(P.directiveStatus(h.s(), P.directivesOf(h.s(), b.id)[0]), 'seen');
+  // Supplier sends 1 with DEFER → remaining open; EXECUTE then opens the full requested qty.
+  h.run(b.supAcc, 'confirmTransfer', { requestId: b.id, to: 'TO-7501', lines: [{ lineId: lid, transferQty: 1, diff: 'INSUFFICIENT' }] });
+  assert.equal(P.directiveStatus(h.s(), P.directivesOf(h.s(), b.id)[0]), 'done', 'a TO after the directive with nothing left = executed');
+  fails(() => h.run('SUP', 'issueDirective', { requestId: b.id, type: 'CANCEL' }), 'HAS_TO');
+  const d2 = h.run('SUP', 'issueDirective', { requestId: b.id, type: 'EXECUTE', note: 'نفذ الباقي' });
+  assert.equal(P.requestTotals(h.s(), req(h.s(), b.id)).remaining, 2, 'EXECUTE approves the gap, awaiting TO');
+  assert.equal(P.activeDirective(h.s(), b.id).id, d2.id);
+  h.run(b.supAcc, 'transferRemaining', { requestId: b.id, to: 'TO-7502', lines: [{ lineId: lid, qty: 2 }] });
+  assert.equal(P.directiveStatus(h.s(), P.directivesOf(h.s(), b.id)[1]), 'done');
+  fails(() => h.run('SUP', 'issueDirective', { requestId: b.id, type: 'EXECUTE' }), 'NOTHING_TO_DO');
+  // CANCEL then REOPEN of a pending request.
+  const c = newRequest(h, 'Panadol', 2);
+  h.run('SUP', 'issueDirective', { requestId: c.id, type: 'EXECUTE' });
+  h.run('SUP', 'issueDirective', { requestId: c.id, type: 'CANCEL', note: 'تم التوفير من المخزن' });
+  const ds = P.directivesOf(h.s(), c.id);
+  assert.equal(ds[0].supersededBy, ds[1].id, 'a newer directive supersedes the open one');
+  assert.equal(req(h.s(), c.id).cancelled.reason, 'SUPERVISOR');
+  assert.equal(P.overallStatus(h.s(), req(h.s(), c.id)), 'Cancelled');
+  fails(() => h.run('SUP', 'issueDirective', { requestId: c.id, type: 'EXECUTE' }), 'CANCELLED');
+  fails(() => h.run('A001', 'cancelRequest', { requestId: newRequest(h, 'Brufen', 1).id, reason: 'SUPERVISOR' }), 'REASON_REQUIRED');
+  h.run('SUP', 'issueDirective', { requestId: c.id, type: 'REOPEN' });
+  assert.equal(req(h.s(), c.id).cancelled, null);
+  assert.equal(P.overallStatus(h.s(), req(h.s(), c.id)), 'Pending Transfer');
+  // REOPEN of a rejected request returns it to the decision step.
+  const r = newRequest(h, 'Brufen', 2);
+  h.run(r.supAcc, 'rejectAll', { requestId: r.id, reason: 'NEEDED_LOCALLY' });
+  h.run('SUP', 'issueDirective', { requestId: r.id, type: 'REOPEN', note: 'راجعوا الرصيد مرة أخرى' });
+  assert.equal(req(h.s(), r.id).respondedAt, null);
+  assert.ok(req(h.s(), r.id).lines.every(l => l.decision === 'pending' && l.history.length === 1));
+  // Every directive is in the history with the supervisor's name.
+  const log = h.s().audit.filter(a => a.type === 'DIRECTIVE' && a.requestId === r.id);
+  assert.equal(log.length, 1); assert.ok(log[0].detail.includes('أعد فتح الطلب')); assert.ok(log[0].operator);
+  // Reset and fresh trial clear directives.
+  h.store.freshTrial(); assert.equal(h.s().directives.length, 0);
+  h.store.reset(); assert.equal(h.s().directives.length, 2);
+});
+
+test('13d availability rule: templates, sales period, per-category coverage, manual override, breakdown', () => {
+  const h = harness();
+  const s = h.s(), code = '1078456';
+  const base = P.policyCalc(s, 'P002', code);
+  assert.equal(base.template, 'sales'); assert.equal(base.periodDays, 60); assert.equal(base.cover, 30);
+  assert.equal(base.retained, Math.max(2, Math.ceil(base.sales / 60 * 30)), 'default = current illustrative rule');
+  fails(() => h.run('A001', 'setPolicy', { coverDays: 30, minUnits: 2 }), 'FORBIDDEN');
+  fails(() => h.run('SUP', 'setPolicy', { coverDays: 30, minUnits: 2, periodDays: 45 }), 'INVALID_POLICY');
+  fails(() => h.run('SUP', 'setPolicy', { coverDays: 30, minUnits: 2, template: 'free' }), 'INVALID_POLICY');
+  h.run('SUP', 'setPolicy', { coverDays: 30, minUnits: 2, periodDays: 180, categoryCover: { 'مسكنات': 45 } });
+  const c2 = P.policyCalc(h.s(), 'P002', code);
+  assert.equal(c2.cover, 45, 'category coverage wins'); assert.equal(c2.periodDays, 180);
+  assert.equal(c2.retained, Math.max(2, Math.ceil(c2.usage / 180 * 45)));
+  assert.equal(P.policyCalc(h.s(), 'P002', code).usage, c2.usage, 'simulated usage is deterministic');
+  h.run('SUP', 'setPolicy', { coverDays: 30, minUnits: 2, periodDays: 60, template: 'idle', categoryCover: {} });
+  const rows = P.DEMO_PRODUCTS.map(p => P.policyCalc(h.s(), 'P008', p[0])).filter(x => x && !x.missingSales);
+  assert.ok(rows.every(x => (x.usage > 0 ? x.suggested === 0 : x.suggested === Math.max(0, x.effective - 2))), 'idle stock only');
+  h.run('SUP', 'setPolicy', { coverDays: 30, minUnits: 2, template: 'sales' });
+  h.run('SUP', 'setOverride', { pharmacyId: 'P002', code, qty: 1, note: 'محجوز لعميل' });
+  const o = P.policyCalc(h.s(), 'P002', code);
+  assert.ok(o.overridden); assert.equal(o.suggested, Math.min(1, o.effective)); assert.equal(o.computed, base.suggested);
+  h.run('SUP', 'setOverride', { pharmacyId: 'P002', code, qty: '' });
+  assert.equal(P.policyCalc(h.s(), 'P002', code).overridden, false);
+  assert.equal(h.s().policyHistory.length, 3);
+  assert.ok(h.s().audit.filter(a => a.type === 'POLICY_OVERRIDE').length === 2);
 });
 
 test('14 supervisor admin actions: permissions, clarification, instruction with Stock/Suggested limits', () => {

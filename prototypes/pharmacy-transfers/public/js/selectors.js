@@ -87,7 +87,9 @@
 
   /** Incoming: action-required first, then newest. */
   PFT.incoming = (state, pid) => state.requests.filter(r => r.toId === pid).map(r => PFT.requestRow(state, r))
-    .sort((a, b) => (b.supplierAction - a.supplierAction) || newest(a, b));
+    .sort((a, b) => (dirScore(state, b) - dirScore(state, a)) || (b.supplierAction - a.supplierAction) || newest(a, b));
+  /** V3.1: transfers with a supervisor directive in force are listed first. */
+  const dirScore = (state, r) => (PFT.activeDirective && PFT.activeDirective(state, r.req.id) ? 1 : 0);
   PFT.outgoing = (state, pid) => state.requests.filter(r => r.fromId === pid).map(r => PFT.requestRow(state, r))
     .sort((a, b) => (b.receiveAction - a.receiveAction) || newest(a, b));
 
@@ -99,7 +101,8 @@
     return {
       cart: ((state.carts[pid] || { lines: [] }).lines).length,
       incoming: PFT.incoming(state, pid).filter(r => r.supplierAction).length,
-      outgoing: state.shipments.filter(s => s.toId === pid && PFT.shipmentOutstanding(s) > 0 && !s.resolution).length
+      outgoing: state.shipments.filter(s => s.toId === pid && PFT.shipmentOutstanding(s) > 0 && !s.resolution).length,
+      directives: PFT.unseenDirectives ? PFT.unseenDirectives(state, pid).length : 0
     };
   };
 

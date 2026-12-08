@@ -15,7 +15,7 @@ Full requirements, rules and test results: [`PHARMFLOW_TRANSFERS_SPEC.md`](PHARM
 
 ## Structure (`public/js`)
 Domain (no DOM, no storage): `core` · `inventory` (Stock/Sales, policy, commitments) · `cart` · `transfer` (approval + TO, receiving) ·
-`supervisor` (admin actions, policy) · `bulk` · `selectors` (statuses, KPIs, history) · `data-source` (replaceable adapter) · `seed` · `store`.
+`supervisor` (admin actions, policy, overrides) · `bulk` · `selectors` (statuses, KPIs, history) · `outcomes` (benefit) · `directives` (V3.1 supervisor directives) · `data-source` (replaceable adapter) · `seed` · `store`.
 Presentation: `ui-kit` · `app-core` · `views-pharmacy` · `views-workspace` · `views-supervisor` · `exports` · `app`.
 
 ## Run and test locally
@@ -35,7 +35,8 @@ Top switch: **Pharmacy** (blue) / **Supervisor** (navy). Direct links: `<preview
    - The banner switches to the supplying pharmacy, which reviews, reduces or rejects (with a reason) and enters a TO (e.g. `TO-000570001`).
    - Back at صيدلية 001: «استلمت كل الكمية» or «استلمت كمية مختلفة».
    - Finally the supervisor sees the completed journey.
-3. **Supervisor**: Overview, Transfers («استلام أقل بـ n» marks, «إجراء إداري»), Pharmacies, **أثر التحويلات** (simulated sold-after-receipt, idle transfers, utilization, repeated shortages), Bulk Transfer, Data Management.
+3. **Supervisor**: Overview, Transfers («استلام أقل بـ n» marks, «إجراء إداري», «توجيه من المشرف»), Pharmacies, **توجيهات المشرف** (جديد ← تم الاطلاع ← تم التنفيذ), **أثر التحويلات** (simulated sold-after-receipt, idle transfers, utilization, repeated shortages), Bulk Transfer, **معادلة المتاح** (templates, parameters, per-item breakdown, manual override; illustrative assumption), Data Management.
+   - The seeded demo opens صيدلية 001 with a red directive banner on TR-000124.
 4. The reset icon restores the full fictional demo data set (17 requests).
 
 ## Removing the prototype

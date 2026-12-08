@@ -356,7 +356,8 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await page.fill(`[id="rq-1078456|${r2.pharmacy.id}"]`, String(r2.canAdd));
   await click(`[id="add-1078456|${r2.pharmacy.id}"]`);
   await as('SUP');
-  await nav('data');
+  await nav('rule');
+  assert.match(await page.innerText('#ruleDisclaimer'), /افتراض توضيحي/);
   await page.fill('[data-bind="policy|minUnits"]', '400'); await page.locator('[data-bind="policy|minUnits"]').press('Tab'); await page.waitForTimeout(100);
   assert.ok(await page.locator('.policyCard tbody tr').count() >= 5, 'live preview');
   await click('#savePolicy');
@@ -378,7 +379,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(await S(() => PFT.unreadCount(PFT.app.S(), 'A001')), 0);
   ok(29, 'notification panel: All / Unread, Mark all read, Arabic relative time');
   await page.keyboard.press('Escape');
-  for (const [acc, views] of [['A001', ['find', 'cart', 'incoming', 'outgoing', 'history']], ['SUP', ['overview', 'transfers', 'pharmacies', 'benefit', 'bulk', 'data']]]) {
+  for (const [acc, views] of [['A001', ['find', 'cart', 'incoming', 'outgoing', 'directives', 'history']], ['SUP', ['overview', 'transfers', 'pharmacies', 'directives', 'benefit', 'bulk', 'rule', 'data']]]) {
     await as(acc);
     for (const v of views) { await nav(v); await noOverflow(acc + ':' + v); }
   }
@@ -391,7 +392,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.deepEqual([...origins], [new URL(base).origin]);
   assert.equal(blocked, 0);
   assert.deepEqual(errors, []);
-  ok(30, `no horizontal overflow at 1366×768 on all 10 screens; reset touches only prototype keys; all requests same-origin (${[...origins].join(', ')}); no console errors`);
+  ok(30, `no horizontal overflow at 1366×768 on all 14 screens; reset touches only prototype keys; all requests same-origin (${[...origins].join(', ')}); no console errors`);
   /* ---------- mobile 390×844 ---------- */
   const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const m = await mctx.newPage();
@@ -402,9 +403,10 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.match(await m.innerText('.modeBar'), /Supervisor Screen/);
   const mOverflow = async (label) => { const o = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(o <= 0, 'mobile overflow on ' + label + ': ' + o); };
   const mNav = async (k) => { await m.click('.burger'); await m.waitForTimeout(250); await m.click('#nav-' + k); await m.waitForTimeout(200); await mOverflow(k); };
-  for (const k of ['overview', 'transfers', 'pharmacies', 'benefit', 'bulk', 'data']) await mNav(k);
+  for (const k of ['overview', 'transfers', 'pharmacies', 'directives', 'benefit', 'bulk', 'rule', 'data']) await mNav(k);
   await m.click('#modePharmacy'); await m.waitForTimeout(150);
-  for (const k of ['find', 'cart', 'incoming', 'outgoing', 'history']) await mNav(k);
+  assert.equal(await m.locator('#dirBanner').count(), 1, 'red directive banner on mobile');
+  for (const k of ['find', 'cart', 'incoming', 'outgoing', 'directives', 'history']) await mNav(k);
   await mNav('incoming');
   assert.ok(await m.locator('td[data-label="Status"]').count() >= 1, 'tables render as labelled cards');
   await m.locator('[data-act="drawer"]').first().click(); await m.waitForSelector('.drawer'); await mOverflow('drawer');
@@ -413,7 +415,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await mNav('find');
   await m.click('.mcToggle'); await m.waitForTimeout(150);
   assert.equal(await m.locator('#miniCart').count(), 1, 'mini cart opens as a bottom sheet');
-  ok(31, 'mobile 390×844: welcome hint, burger menu, Supervisor/Pharmacy switch, card tables, full-screen details, cart sheet, no overflow on 10 screens');
+  ok(31, 'mobile 390×844: welcome hint, burger menu, Supervisor/Pharmacy switch, card tables, full-screen details, cart sheet, no overflow on 14 screens');
   if (shots) { await m.screenshot({ path: `${shots}/15-mobile-cart-sheet.png` }); }
 
   /* ---------- V3 guided trial: "ابدأ تجربة جديدة" + next-step banner, end to end ---------- */
@@ -455,6 +457,51 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.ok(await g.locator('#idleCard').count() === 1 && await g.locator('#shortCard').count() === 1, 'benefit screen: idle transfers + repeated shortages');
   ok(32, 'guided trial: "ابدأ تجربة جديدة" clears requests/TOs/notifications and restores Stock; the «الآن» banner walks requester → supplier → receipt → supervisor; 3-step journey; benefit screen');
   if (shots) await g.screenshot({ path: `${shots}/16-trial-supervisor.png` });
+
+  /* ---------- V3.1 «توجيه من المشرف» inside the guided trial + «معادلة المتاح» ---------- */
+  await gs(() => PFT.app.store.mutate(st => { st.meta.guide = null; }));
+  await gc('#modePharmacy');
+  if (await gs(() => PFT.app.ui.account) !== 'A001') { await gc('[data-act="menu"][data-key="acct"]'); await gc('[data-act="switch"][data-id="A001"]'); }
+  await gc('#nav-find'); await g.fill('#q', '1023654'); await g.waitForTimeout(350);
+  const sup2 = await gs(() => PFT.stockRows(PFT.app.S(), 'P001', '1023654').find(r => r.canAdd >= 2).pharmacy);
+  await g.fill(`[id="rq-1023654|${sup2.id}"]`, '2'); await gc(`[id="add-1023654|${sup2.id}"]`);
+  await gc('#nav-cart'); await gc('#submitAll');
+  const req2 = await gs(() => PFT.app.S().meta.guide);
+  assert.ok(await g.locator('#guideBar .gAlt').count() === 1, 'banner offers the supervisor-directive path');
+  await gc('#guideBar .gAlt');
+  assert.equal(await gs(() => PFT.app.ui.account), 'SUP');
+  assert.equal(await g.locator('.drawer .dirBtn').count(), 4, 'exactly four directive actions');
+  assert.equal(await g.locator('#dirPick-REOPEN[disabled]').count(), 1, 'reopen disabled while the request is open');
+  await gc('#dirPick-EXECUTE'); await g.fill('#dirNote', 'يرجى التنفيذ اليوم'); await gc('#dirSubmit');
+  assert.equal(await g.locator('.drawer .dirItem .dirChip[data-st="new"]').count(), 1, 'supervisor sees status «جديد»');
+  assert.match(await guide(), new RegExp(`بدّل إلى صيدلية ${sup2.code} لترى الشريط الأحمر`));
+  await g.keyboard.press('Escape'); await gc('#guideBar .gGo');
+  assert.equal(await gs(() => PFT.app.ui.account), 'A' + sup2.code);
+  assert.match(await g.innerText('#dirBanner'), /توجيه من المشرف: نفذ التحويل/);
+  assert.match(await g.innerText('#nav-directives'), /1/);
+  await g.keyboard.press('Escape'); await gc('#nav-incoming');
+  assert.match(await g.locator('main tbody tr').first().innerText(), new RegExp(`${req2}[\\s\\S]*بأمر المشرف`), 'directive transfer listed first with the badge');
+  await gc('#dbAck');
+  assert.equal(await g.locator('#dirBanner').count(), 0, 'banner stays until «تم الاطلاع», then disappears');
+  await gc(`[data-act="drawer"][data-id="${req2}"]`);
+  await g.fill(`[data-bind="dec|${req2}|to"]`, 'TO-000999002'); await g.waitForTimeout(80); await gc(`#confirm-${req2}`);
+  assert.equal(await gs((id) => PFT.directiveStatus(PFT.app.S(), PFT.directivesOf(PFT.app.S(), id)[0]), req2), 'done');
+  await g.keyboard.press('Escape'); await gc('#modeSupervisor'); await gc('#nav-directives');
+  assert.ok(await g.locator('.dirChip[data-st="done"]').count() === 1, 'supervisor sees «تم التنفيذ»');
+  assert.ok(await gs((id) => PFT.timeline(PFT.app.S(), id, true).some(e => /توجيه من المشرف .*نفذ التحويل/.test(e.detail)), req2), 'logged in the transfer history with the supervisor name');
+  if (shots) await g.screenshot({ path: `${shots}/17-directives-supervisor.png` });
+  await gc('#nav-rule');
+  await gc('#tpl-idle'); assert.match(await g.innerText('.formula'), /إذا بيع الصنف/);
+  await gc('#tpl-sales'); await g.selectOption('#rulePeriod', '90'); await g.waitForTimeout(120);
+  assert.equal(await g.locator('#savePolicy').isDisabled(), false);
+  await g.fill('#ov-1078456', '0'); await gc('#ovSave-1078456');
+  assert.ok(await g.locator('.ovRow').count() === 1, 'manual override marked in the breakdown');
+  await gc('#savePolicy'); await gc('#confirmPolicy');
+  assert.equal(await gs(() => PFT.app.S().policy.periodDays), 90);
+  if (shots) await g.screenshot({ path: `${shots}/18-availability-rule.png`, fullPage: true });
+  await gc('#freshBtn'); await gc('#doFresh');
+  assert.equal(await gs(() => PFT.app.S().directives.length), 0, 'fresh trial clears directives');
+  ok(33, 'supervisor directive: 4 actions, red banner until «تم الاطلاع», «بأمر المشرف» first in Incoming, جديد ← تم الاطلاع ← تم التنفيذ, logged with name/time, in the «الآن» path; availability rule: templates, period, override, save; fresh trial clears directives');
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(results.join('\n'));
