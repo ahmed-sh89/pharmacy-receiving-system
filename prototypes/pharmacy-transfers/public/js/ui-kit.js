@@ -69,7 +69,7 @@
   /** Arabic companions for the English UI (English stays the primary LTR label; Arabic is a small RTL subtitle). */
   K.AR = {
     // navigation + page titles
-    'Find Stock': 'البحث عن الأصناف', 'New': 'جديد', 'Seen': 'تم الاطلاع', 'Done': 'تم التنفيذ', 'Supervisor Directives': 'توجيهات المشرف', 'Availability Rule': 'معادلة المتاح', 'Directive': 'التوجيه', 'Action': 'الإجراء', 'Due': 'التنفيذ قبل', 'Issued': 'أُرسل', 'Directive Qty': 'الكمية الموجهة', 'Available': 'المتاح', 'Transferred': 'المحوَّل', 'Daily Avg': 'متوسط يومي', 'Coverage': 'التغطية', 'Kept': 'يُحتفظ به', 'Category': 'الفئة', 'Override': 'تعديل يدوي', 'Usage': 'المبيعات/الاستهلاك', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
+    'Find Stock': 'البحث عن الأصناف', 'New': 'جديد', 'Seen': 'تم الاطلاع', 'Done': 'تم التنفيذ', 'Supervisor Directives': 'توجيهات المشرف', 'Availability Rule': 'معادلة المتاح', 'Directive': 'التوجيه', 'Action': 'الإجراء', 'Due': 'المطلوب', 'Issued': 'أُرسل', 'Directive Qty': 'الكمية الموجهة', 'Available': 'المتاح', 'Transferred': 'المحوَّل', 'Daily Avg': 'متوسط يومي', 'Coverage': 'التغطية', 'Kept': 'يُحتفظ به', 'Category': 'الفئة', 'Override': 'تعديل يدوي', 'Usage': 'المبيعات/الاستهلاك', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
     'Transfer History': 'سجل التحويلات', 'Overview': 'نظرة عامة', 'Transfers': 'التحويلات', 'Pharmacies': 'الصيدليات', 'Bulk Transfer': 'التحويل الجماعي',
     'Data Management': 'إدارة البيانات', 'New Bulk Transfer': 'تحويل جماعي جديد', 'Review Bulk Transfer': 'مراجعة التحويل الجماعي',
     // KPIs
@@ -168,8 +168,10 @@
   K.chip = (s, tone) => { if (s === '—') return '<span class="faint">—</span>'; const a = K.arOf(s); return `<span class="chip c-${tone || ST[s] || 'gray'}${a ? ' arChip' : ''}" data-en="${esc(s)}" title="${esc(s)}"${a ? ' dir="rtl" lang="ar"' : ''}>${esc(a || s)}</span>`; };
   K.adminChip = (key) => key ? `<span class="chip c-${key === 'done' ? 'green' : 'amber'} ar" dir="rtl">${esc(PFT.ADMIN_STATE[key])}</span>` : '';
   K.bulkTag = (req) => (req.bulkId ? `<span class="tag t-purple" title="Supervisor bulk transfer">${I('layers')}${esc(req.bulkId)}</span>` : '') + K.dirTag(req);
-  /** V3.1: «بأمر المشرف» badge while a supervisor directive is in force on the transfer. */
-  K.dirTag = (req) => { const st = PFT.app && PFT.app.S && PFT.app.S(); return st && PFT.activeDirective && PFT.activeDirective(st, req.id) ? `<span class="tag t-red dirTag" dir="rtl" lang="ar" title="Supervisor directive">${I('gavel')}بأمر المشرف</span>` : ''; };
+  /** «المطلوب: نهاية اليوم» when the due date is today, else «المطلوب: <date>». */
+  K.dueText = (due) => { const t = PFT.app && PFT.app.now ? PFT.app.now().slice(0, 10) : ''; return due === t ? 'المطلوب: نهاية اليوم' : 'المطلوب: ' + due; };
+  /** V3.1: «توجيه من المشرف» badge while a supervisor directive is in force on the transfer. */
+  K.dirTag = (req) => { const st = PFT.app && PFT.app.S && PFT.app.S(); return st && PFT.activeDirective && PFT.activeDirective(st, req.id) ? `<span class="tag t-red dirTag" dir="rtl" lang="ar" title="Supervisor directive">${I('gavel')}توجيه من المشرف</span>` : ''; };
   const DIR_TONE = { new: 'red', seen: 'amber', done: 'green', superseded: 'gray' };
   K.DIR_TONE = DIR_TONE;
   K.dirChip = (st) => `<span class="chip c-${DIR_TONE[st]} ar dirChip" dir="rtl" lang="ar" data-st="${st}">${esc(PFT.DIRECTIVE_STATUS[st])}</span>`;

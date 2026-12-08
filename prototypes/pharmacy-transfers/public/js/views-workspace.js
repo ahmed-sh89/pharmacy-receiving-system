@@ -173,7 +173,7 @@
     const s = S(), st = PFT.directiveStatus(s, d), def = PFT.DIRECTIVE_TYPES[d.type];
     const lines = d.lines.length ? `<div class="hint">${d.lines.map(x => { const l = req.lines.find(y => y.id === x.lineId); return `<bdi dir="ltr">${esc(PFT.itemName(s, l.code))}</bdi>: ${x.qty}`; }).join(' · ')}</div>` : '';
     return `<div class="dirItem t-${K.DIR_TONE[st]}" id="dir-${d.id}"><div class="row gap wrap">${K.ar('توجيه من المشرف: ' + def.label, 'b')}${K.dirChip(st)}<span class="grow"></span><span class="faint ar" dir="rtl">${esc(d.byLabel)} · ${K.fmtShort(d.at)}</span></div>
-      ${d.note ? `<div>${K.ar(d.note)}</div>` : ''}${lines}${d.due ? `<div class="hint">${I('clock')}${K.ar('التنفيذ قبل ' + d.due)}</div>` : ''}<div class="hint">${K.ar(d.effect)}</div>
+      ${d.note ? `<div>${K.ar(d.note)}</div>` : ''}${lines}${d.due ? `<div class="hint">${I('clock')}${K.ar(K.dueText(d.due))}</div>` : ''}<div class="hint">${K.ar(d.effect)}</div>
       ${d.seenAt ? `<div class="hint okTxt">${I('eye')}${K.ar('اطلعت الصيدلية ' + K.fmtShort(d.seenAt))}</div>` : ''}
       ${target && st === 'new' ? `<div class="row end">${btn('', 'ackDir', { cls: 'sm dangerFill', data: { id: d.id }, id: 'ack-' + d.id, html: `${I('check')}<span class="btnAr">تم الاطلاع</span>` })}</div>` : ''}</div>`;
   }
@@ -196,10 +196,11 @@
     }
     return `<div class="inlineForm dirForm${fresh('df-' + req.id + f.type)}"><div class="row gap">${K.ar(def.label, 'b')}<span class="grow"></span>${btn('', 'dirClose', { cls: 'iconOnly ghost sm', icon: 'x', data: { id: req.id }, title: 'Close' })}</div>${extra}
       <div class="dirFields"><label class="fld ar grow">ملاحظة للصيدلية<textarea class="input ar" dir="rtl" rows="2" data-bind="dir|${req.id}|note" id="dirNote" placeholder="${f.type === 'CANCEL' ? 'سبب الإلغاء (اختياري)' : 'مثال: الصيدلية تحتاج الصنف اليوم'}">${esc(f.note || '')}</textarea></label>
-      <label class="fld ar">تاريخ التنفيذ (اختياري)<input class="input ${X.hasErr(scope, 'due') ? 'bad' : ''}" type="date" data-bind="dir|${req.id}|due" id="dirDue" value="${esc(f.due || '')}" min="${X.now().slice(0, 10)}" dir="ltr"></label></div>${fe(scope, 'due')}${fe(scope, 'type')}${fe(scope)}
+      <label class="fld ar">المطلوب (اختياري): نهاية اليوم أو تاريخ<button type="button" class="btn xs ghost dueToday" data-act="dirToday" data-id="${req.id}" id="dirToday"><span class="btnAr">نهاية اليوم</span></button><input class="input ${X.hasErr(scope, 'due') ? 'bad' : ''}" type="date" data-bind="dir|${req.id}|due" id="dirDue" value="${esc(f.due || '')}" min="${X.now().slice(0, 10)}" dir="ltr"></label></div>${fe(scope, 'due')}${fe(scope, 'type')}${fe(scope)}
       <div class="row end gap">${btn('', 'dirClose', { cls: 'sm ghost', data: { id: req.id }, html: '<span class="btnAr">إلغاء</span>' })}${btn('', 'dirSubmit', { cls: 'sm ' + (f.type === 'CANCEL' ? 'dangerFill' : 'primary'), data: { id: req.id }, id: 'dirSubmit', html: `${I('send')}<span class="btnAr">إرسال التوجيه</span>` })}</div></div>`;
   }
   A.dirPick = (el) => { ui.dir[el.dataset.id] = { type: el.dataset.type, note: '', due: '', q: {} }; };
+  A.dirToday = (el) => { ui.dir[el.dataset.id].due = X.now().slice(0, 10); };
   A.dirClose = (el) => { delete ui.dir[el.dataset.id]; };
   A.dirSubmit = (el) => {
     const id = el.dataset.id, f = ui.dir[id];
@@ -228,7 +229,7 @@
       <div class="card"><table class="tbl hover sepRows dirTbl"><thead><tr><th>Directive</th><th>Request</th><th>Direction</th><th>Action</th><th>Due</th><th>Issued</th><th>Status</th><th class="num">Open</th></tr></thead><tbody>
       ${rows.length ? rows.map(d => { const r = s.requests.find(x => x.id === d.requestId), st = stOf(d), row = PFT.requestRow(s, r);
         return `<tr class="${st === 'new' ? 'dirNew' : ''}" data-act="dirOpen" data-req="${r.id}"><td class="mono"><bdi dir="ltr">${d.id}</bdi></td><td class="mono"><bdi dir="ltr">${r.id}</bdi></td><td>${K.route(row.to, row.from)}</td>
-          <td>${K.ar(PFT.DIRECTIVE_TYPES[d.type].label, 'b')}${d.note ? `<small class="block ar" dir="rtl">${esc(d.note)}</small>` : ''}</td><td>${d.due ? `<bdi dir="ltr">${d.due}</bdi>` : '<span class="faint">—</span>'}</td><td><span class="ar" dir="rtl">${esc(d.byLabel)}</span><small class="block">${K.fmtShort(d.at)}</small></td>
+          <td>${K.ar(PFT.DIRECTIVE_TYPES[d.type].label, 'b')}${d.note ? `<small class="block ar" dir="rtl">${esc(d.note)}</small>` : ''}</td><td>${d.due ? K.ar(K.dueText(d.due)) : '<span class="faint">—</span>'}</td><td><span class="ar" dir="rtl">${esc(d.byLabel)}</span><small class="block">${K.fmtShort(d.at)}</small></td>
           <td>${K.dirChip(st)}${d.seenAt ? `<small class="block faint">${K.fmtShort(d.seenAt)}</small>` : ''}</td>
           <td class="num">${!sup && st === 'new' ? btn('', 'ackDir', { cls: 'sm dangerFill', data: { id: d.id }, html: '<span class="btnAr">تم الاطلاع</span>' }) : btn('Open', 'dirOpen', { cls: 'sm ghost', data: { req: r.id } })}</td></tr>`; }).join('')
         : `<tr><td colspan="8">${X.empty('لا توجد توجيهات في هذا العرض', '', 'gavel')}</td></tr>`}</tbody></table></div>`;

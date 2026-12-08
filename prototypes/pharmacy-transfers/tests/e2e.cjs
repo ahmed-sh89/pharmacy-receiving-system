@@ -473,15 +473,16 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(await gs(() => PFT.app.ui.account), 'SUP');
   assert.equal(await g.locator('.drawer .dirBtn').count(), 4, 'exactly four directive actions');
   assert.equal(await g.locator('#dirPick-REOPEN[disabled]').count(), 1, 'reopen disabled while the request is open');
-  await gc('#dirPick-EXECUTE'); await g.fill('#dirNote', 'يرجى التنفيذ اليوم'); await gc('#dirSubmit');
+  await gc('#dirPick-EXECUTE'); await g.fill('#dirNote', 'يرجى التنفيذ اليوم'); await gc('#dirToday'); await gc('#dirSubmit');
   assert.equal(await g.locator('.drawer .dirItem .dirChip[data-st="new"]').count(), 1, 'supervisor sees status «جديد»');
   assert.match(await guide(), new RegExp(`بدّل إلى صيدلية ${sup2.code} لترى الشريط الأحمر`));
   await g.keyboard.press('Escape'); await gc('#guideBar .gGo');
   assert.equal(await gs(() => PFT.app.ui.account), 'A' + sup2.code);
-  assert.match(await g.innerText('#dirBanner'), /توجيه من المشرف: نفذ التحويل/);
+  assert.match(await g.innerText('#dirBanner'), /توجيه من المشرف: نفذ التحويل[\s\S]*المطلوب: نهاية اليوم/);
+  assert.ok(!/وردية|بأمر المشرف/.test(await g.innerText('body')));
   assert.match(await g.innerText('#nav-directives'), /1/);
   await g.keyboard.press('Escape'); await gc('#nav-incoming');
-  assert.match(await g.locator('main tbody tr').first().innerText(), new RegExp(`${req2}[\\s\\S]*بأمر المشرف`), 'directive transfer listed first with the badge');
+  assert.match(await g.locator('main tbody tr').first().innerText(), new RegExp(`${req2}[\\s\\S]*توجيه من المشرف`), 'directive transfer listed first with the badge');
   await gc('#dbAck');
   assert.equal(await g.locator('#dirBanner').count(), 0, 'banner stays until «تم الاطلاع», then disappears');
   await gc(`[data-act="drawer"][data-id="${req2}"]`);
@@ -502,7 +503,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   if (shots) await g.screenshot({ path: `${shots}/18-availability-rule.png`, fullPage: true });
   await gc('#freshBtn'); await gc('#doFresh');
   assert.equal(await gs(() => PFT.app.S().directives.length), 0, 'fresh trial clears directives');
-  ok(33, 'supervisor directive: 4 actions, red banner until «تم الاطلاع», «بأمر المشرف» first in Incoming, جديد ← تم الاطلاع ← تم التنفيذ, logged with name/time, in the «الآن» path; availability rule: templates, period, override, save; fresh trial clears directives');
+  ok(33, 'supervisor directive: 4 actions, red banner until «تم الاطلاع», «توجيه من المشرف» badge first in Incoming, جديد ← تم الاطلاع ← تم التنفيذ, logged with name/time, in the «الآن» path; availability rule: templates, period, override, save; fresh trial clears directives');
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(results.join('\n'));

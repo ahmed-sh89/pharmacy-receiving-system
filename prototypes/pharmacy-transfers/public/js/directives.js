@@ -131,10 +131,10 @@
     (state.directives || (state.directives = [])).forEach(x => { if (x.requestId === requestId && !x.supersededBy && PFT.directiveStatus(state, x) !== 'done') x.supersededBy = d.id; });
     state.directives.push(d);
     const qtyText = d.lines.length ? ` (${d.lines.map(x => `${PFT.itemName(state, req.lines.find(l => l.id === x.lineId).code)}: ${x.qty}`).join('، ')})` : '';
-    PFT.audit(state, ctx, { requestId, directiveId: d.id, type: 'DIRECTIVE', detail: `توجيه من المشرف ${d.byLabel}: ${def.label}${qtyText}${d.due ? ` — التنفيذ قبل ${d.due}` : ''}${text ? ` — ${text.replace(/[.。]+$/, '')}` : ''}. ${d.effect}` });
+    PFT.audit(state, ctx, { requestId, directiveId: d.id, type: 'DIRECTIVE', detail: `توجيه من المشرف ${d.byLabel}: ${def.label}${qtyText}${d.due ? ` — المطلوب: ${d.due === ctx.now.slice(0, 10) ? 'نهاية اليوم' : d.due}` : ''}${text ? ` — ${text.replace(/[.。]+$/, '')}` : ''}. ${d.effect}` });
     const to = [PFT.accountForPharmacy(state, req.toId)];
     if (type === 'CANCEL' || type === 'REOPEN') to.push(PFT.accountForPharmacy(state, req.fromId));
-    PFT.notify(state, ctx, to, { type: 'DIRECTIVE', priority: 'high', requestId, directiveId: d.id, title: 'توجيه من المشرف: ' + def.label, body: `${requestId}${text ? ': ' + text : ''}${d.due ? ` — قبل ${d.due}` : ''}` });
+    PFT.notify(state, ctx, to, { type: 'DIRECTIVE', priority: 'high', requestId, directiveId: d.id, title: 'توجيه من المشرف: ' + def.label, body: `${requestId}${text ? ': ' + text : ''}${d.due ? ` — المطلوب: ${d.due === ctx.now.slice(0, 10) ? 'نهاية اليوم' : d.due}` : ''}` });
     return d;
   };
 

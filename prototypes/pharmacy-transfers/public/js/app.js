@@ -37,7 +37,7 @@
     const list = PFT.unseenDirectives(S(), myPid());
     if (!list.length) return '';
     const d = list[list.length - 1], def = PFT.DIRECTIVE_TYPES[d.type];
-    return `<div class="dirBanner" id="dirBanner" role="alert">${I('gavel')}<div class="grow dbText" dir="rtl" lang="ar"><b>توجيه من المشرف: ${esc(def.label)}</b> — <bdi dir="ltr">${esc(d.requestId)}</bdi>${d.note ? ` · ${esc(d.note)}` : ''}${d.due ? ` · التنفيذ قبل <bdi dir="ltr">${esc(d.due)}</bdi>` : ''}${list.length > 1 ? ` <span class="dbMore">(+${list.length - 1} توجيه آخر)</span>` : ''}</div>
+    return `<div class="dirBanner" id="dirBanner" role="alert">${I('gavel')}<div class="grow dbText" dir="rtl" lang="ar"><b>توجيه من المشرف: ${esc(def.label)}</b> — <bdi dir="ltr">${esc(d.requestId)}</bdi>${d.note ? ` · ${esc(d.note)}` : ''}${d.due ? ` · ${esc(K.dueText(d.due))}` : ''}${list.length > 1 ? ` <span class="dbMore">(+${list.length - 1} توجيه آخر)</span>` : ''}</div>
       <button type="button" class="btn sm dbOpen" data-act="dirOpen" data-req="${esc(d.requestId)}"><span class="btnAr">افتح الطلب</span></button><button type="button" class="btn sm dbAck" data-act="ackDir" data-id="${d.id}" id="dbAck"><span class="btnAr">تم الاطلاع</span></button></div>`;
   }
 
