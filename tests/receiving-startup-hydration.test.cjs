@@ -28,6 +28,9 @@ function cloudHarness(authRpc){
             lastTransactionReadAt:0,lastTransactionReadSucceeded:false,
             lastReceivingSnapshotComplete:false,receivingBootstrapComplete:false,
             receivingCursorCreatedAt:null,receivingCursorTransactionId:null,
+            /* These cases pin the V3 fallback reader; Delta V4 has its own
+               suite in receiving-delta-v4.test.cjs. */
+            receivingDeltaV4Unavailable:true,
             contextSwitching:false
         },
         AuthState:{context:{pharmacy_id:"pharmacy-a"}},

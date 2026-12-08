@@ -187,6 +187,13 @@ const PharmFlowCloudWorkspace = {
     receivingCursorCreatedAt:null,
     receivingCursorTransactionId:null,
     receivingBootstrapComplete:false,
+    /* Delta V4 — the cursor belongs to one reader ("v4" or "v3") and, for V4,
+       to the server's active-order scope it was built under (receivingCursorKey).
+       A new scope (order activated/closed, workspace generation) restarts the
+       pass from the beginning so no row of a newly active order is skipped. */
+    receivingCursorMode:null,
+    receivingCursorKey:null,
+    receivingDeltaV4Unavailable:false,
     receivingAuthorityScope:null,
     manifestMetaBusy:false,
     /* B10 Clean16 — one adaptive READ scheduler + foreground de-duplication.
@@ -636,6 +643,9 @@ function resetRuntimeForAuthenticatedContextChange(newScope){
         PharmFlowCloudWorkspace.receivingCursorCreatedAt=null;
         PharmFlowCloudWorkspace.receivingCursorTransactionId=null;
         PharmFlowCloudWorkspace.receivingBootstrapComplete=false;
+        PharmFlowCloudWorkspace.receivingCursorMode=null;
+        PharmFlowCloudWorkspace.receivingCursorKey=null;
+        PharmFlowCloudWorkspace.receivingDeltaV4Unavailable=false;
         PharmFlowCloudWorkspace.receivingAuthorityScope=null;
         PharmFlowCloudWorkspace.startupAuthorityScope=null;
         PharmFlowCloudWorkspace.manifestBootstrapPromise=null;
@@ -2158,7 +2168,7 @@ function normalizeCloudReceivingTransaction(tx){
     };
 }
 
-function mergeCloudReceivingLedger(rows){
+function mergeCloudReceivingLedger(rows,options={}){
     let changed=false;
 
     for(const raw of (Array.isArray(rows)?rows:[]).slice().reverse()){
@@ -2207,9 +2217,12 @@ function mergeCloudReceivingLedger(rows){
     /*
        Rebuild quantities from the transaction ledger instead of applying
        remote deltas incrementally. Every PC therefore converges to the
-       same receiving state after refresh/sign-in.
+       same receiving state after refresh/sign-in. A multi-page Delta V4
+       pass defers this to one rebuild after its last page.
     */
-    rebuildReceivingQuantitiesFromLedger();
+    if(options?.deferRebuild!==true){
+        rebuildReceivingQuantitiesFromLedger();
+    }
 
     return changed;
 }
@@ -2235,6 +2248,128 @@ async function repairSharedReceivingLedgerFromLocal(){
     }
 
     return await flushCloudWorkspaceQueue();
+}
+
+/* Delta V4: the server returns only the current workspace (rows of orders in
+   the Active Order Manifest plus every orderless/Unassigned row). V3 stays as
+   the fallback when V4 is not deployed or cannot prove a safe resume point. */
+const RECEIVING_DELTA_V4_RPC="list_pharmflow_workspace_transactions_delta_v4";
+const RECEIVING_DELTA_V4_PAGE_LIMIT=1000;
+const RECEIVING_DELTA_V4_MAX_PASSES=3;
+
+function isReceivingDeltaV4Unavailable(error){
+    const message=[error?.code,error?.message,error?.details,error?.hint]
+        .filter(Boolean).join(" ");
+    return /PGRST202|list_pharmflow_workspace_transactions_delta_v4.*(does not exist|schema cache)|Receiving sync horizon unavailable/i.test(message);
+}
+
+function receivingDeltaV4ScopeKey(page){
+    const orders=(Array.isArray(page?.active_orders)?page.active_orders:[])
+        .map(value=>normalizeOrderNumber(value)).filter(Boolean).sort();
+    return JSON.stringify([
+        page?.workspace_generation??null,
+        page?.manifest_generation??null,
+        orders
+    ]);
+}
+
+function receivingDeltaV4MatchesLocalOrders(page){
+    const server=new Set((Array.isArray(page?.active_orders)?page.active_orders:[])
+        .map(value=>normalizeOrderNumber(value)).filter(Boolean));
+    const local=getActiveReceivingOrderSetForCloud();
+    if(server.size!==local.size) return false;
+    for(const order of server){
+        if(!local.has(order)) return false;
+    }
+    return true;
+}
+
+async function pullReceivingLedgerDeltaV4(pharmacyId,readScope){
+    const cloud=PharmFlowCloudWorkspace;
+    const scopeChanged=()=>pharmacyId!==cloudWorkspacePharmacyId() ||
+        (typeof activeOrderAuthorityScope==="function" && readScope!==activeOrderAuthorityScope());
+    let changedAny=false;
+    let merged=false;
+
+    for(let pass=0;pass<RECEIVING_DELTA_V4_MAX_PASSES;pass++){
+        const resume=cloud.receivingCursorMode==="v4" &&
+            cloud.receivingBootstrapComplete===true &&
+            !!cloud.receivingCursorKey &&
+            !!cloud.receivingCursorCreatedAt;
+        let afterCreatedAt=resume?cloud.receivingCursorCreatedAt:null;
+        let afterTransactionId=resume?cloud.receivingCursorTransactionId:null;
+        let passHorizon=null;
+        let passKey=null;
+        let finalPage=null;
+        let restart=false;
+
+        while(true){
+            const result=await authRpc(RECEIVING_DELTA_V4_RPC,{
+                p_pharmacy_id:pharmacyId,
+                p_after_created_at:afterCreatedAt,
+                p_after_transaction_id:afterTransactionId,
+                p_limit:RECEIVING_DELTA_V4_PAGE_LIMIT,
+                p_pass_horizon:passHorizon
+            });
+            if(scopeChanged()) return {aborted:true};
+
+            const page=Array.isArray(result)?result[0]:result;
+            if(!page || typeof page!=="object" || !Array.isArray(page.rows)){
+                throw new Error("Receiving ledger response invalid");
+            }
+
+            const key=receivingDeltaV4ScopeKey(page);
+            if(passKey===null){
+                passKey=key;
+                // Every later page of this pass is bounded by the first
+                // page's horizon, so the final safe_cursor covers the pass.
+                passHorizon=page.pass_horizon||null;
+                if(resume && key!==cloud.receivingCursorKey){
+                    restart=true;
+                    break;
+                }
+            }
+            else if(key!==passKey){
+                restart=true;
+                break;
+            }
+
+            if(page.rows.length){
+                cloud.applyingRemote=true;
+                if(mergeCloudReceivingLedger(page.rows,{deferRebuild:true})){
+                    changedAny=true;
+                }
+                merged=true;
+            }
+
+            finalPage=page;
+            if(page.has_more!==true || !page.rows.length) break;
+            afterCreatedAt=page.next_cursor?.created_at??null;
+            afterTransactionId=page.next_cursor?.transaction_id??null;
+            if(!afterCreatedAt) throw new Error("Receiving ledger cursor missing");
+        }
+
+        if(restart){
+            // The active-order scope changed: read the new scope from the start.
+            cloud.receivingCursorKey=null;
+            cloud.receivingBootstrapComplete=false;
+            continue;
+        }
+
+        const safe=finalPage?.safe_cursor||{};
+        cloud.receivingCursorMode="v4";
+        cloud.receivingCursorCreatedAt=safe.created_at??null;
+        cloud.receivingCursorTransactionId=safe.transaction_id??"";
+        cloud.receivingBootstrapComplete=!!safe.created_at;
+        // Rows the local manifest could not place yet are re-read once the
+        // local manifest catches up with the server's active orders.
+        cloud.receivingCursorKey=receivingDeltaV4MatchesLocalOrders(finalPage)?passKey:null;
+        if(merged) rebuildReceivingQuantitiesFromLedger();
+        return {changedAny,snapshotComplete:true};
+    }
+
+    if(merged) rebuildReceivingQuantitiesFromLedger();
+    return {changedAny,snapshotComplete:false};
 }
 
 async function pullCloudWorkspaceTransactions(options={}){
@@ -2303,8 +2438,35 @@ async function pullCloudWorkspaceTransactions(options={}){
         const pageLimit=500;
         let changedAny=false;
         let snapshotComplete=false;
+        let useV3=PharmFlowCloudWorkspace.receivingDeltaV4Unavailable===true;
 
-        while(true){
+        if(!useV3){
+            try{
+                const v4=await pullReceivingLedgerDeltaV4(pharmacyId,readScope);
+                if(v4.aborted) return false;
+                changedAny=v4.changedAny;
+                snapshotComplete=v4.snapshotComplete;
+            }
+            catch(error){
+                if(PharmFlowCloudWorkspace.receivingSyncOwner!==readOwner) return false;
+                if(!isReceivingDeltaV4Unavailable(error)) throw error;
+                Logger.warn("Receiving Delta V4 unavailable; using V3",error);
+                PharmFlowCloudWorkspace.receivingDeltaV4Unavailable=true;
+                useV3=true;
+            }
+        }
+
+        if(useV3 && PharmFlowCloudWorkspace.receivingCursorMode!=="v3"){
+            // A V4 cursor is scoped to the current workspace; V3 reads the
+            // whole ledger and must start from its own beginning.
+            PharmFlowCloudWorkspace.receivingCursorMode="v3";
+            PharmFlowCloudWorkspace.receivingCursorKey=null;
+            PharmFlowCloudWorkspace.receivingCursorCreatedAt=null;
+            PharmFlowCloudWorkspace.receivingCursorTransactionId=null;
+            PharmFlowCloudWorkspace.receivingBootstrapComplete=false;
+        }
+
+        while(useV3){
             const rows=await authRpc(
                 "list_pharmflow_cloud_transactions_delta_v3",
                 {
@@ -2372,7 +2534,8 @@ async function pullCloudWorkspaceTransactions(options={}){
 
         if(!changedAny && typeof UI!=="undefined" && UI.initialized===true &&
            document.getElementById('page-dashboard')?.dataset.receivingState!==getReceivingHydrationState().toLowerCase())refreshEntireUI?.();
-        return true;
+        // V3 only leaves its loop complete; a V4 scope that never settled is not ready.
+        return snapshotComplete;
       }
       catch(error){
         if(PharmFlowCloudWorkspace.receivingSyncOwner!==readOwner)return false;
