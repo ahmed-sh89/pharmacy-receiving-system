@@ -357,7 +357,8 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await click(`[id="add-1078456|${r2.pharmacy.id}"]`);
   await as('SUP');
   await nav('rule');
-  assert.match(await page.innerText('#ruleDisclaimer'), /افتراض توضيحي/);
+  assert.match(await page.innerText('#ruleDisclaimer'), /المعادلة قابلة للتعديل من المشرف/);
+  assert.ok(!/التسليم|افتراض توضيحي|التجريبي/.test(await page.innerText('main')), 'no handoff wording');
   await page.fill('[data-bind="policy|minUnits"]', '400'); await page.locator('[data-bind="policy|minUnits"]').press('Tab'); await page.waitForTimeout(100);
   assert.ok(await page.locator('.policyCard tbody tr').count() >= 5, 'live preview');
   await click('#savePolicy');

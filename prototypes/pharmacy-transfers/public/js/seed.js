@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const PFT = root.PFT;
-  PFT.SCHEMA = 7;
+  PFT.SCHEMA = 8;
 
   function ean13(base12) {
     const s = base12.split('').reduce((t, d, i) => t + Number(d) * (i % 2 ? 3 : 1), 0);
@@ -29,7 +29,7 @@
     const to = new Date(Date.parse(now) - 86400000).toISOString().slice(0, 10);
     const from = new Date(Date.parse(to) - (days - 1) * 86400000).toISOString().slice(0, 10);
     const pharmacies = CODES.map((c, i) => ({ id: 'P' + c, code: c, name: 'صيدلية ' + c, regionId: 'R-C' }));
-    const accounts = [{ id: 'SUP', role: 'supervisor', regionId: 'R-C', label: 'Supervisor', operator: 'المشرف التجريبي' }]
+    const accounts = [{ id: 'SUP', role: 'supervisor', regionId: 'R-C', label: 'د. أحمد إبراهيم', operator: 'د. أحمد إبراهيم' }]
       .concat(pharmacies.map(p => ({ id: 'A' + p.code, role: 'pharmacy', pharmacyId: p.id, regionId: 'R-C', label: `صيدلية ${p.code}`, operator: `صيدلي تجريبي ${p.code}` })));
     const products = PFT.DEMO_PRODUCTS.map(([code, name], i) => ({ code, name, category: CAT[code], gtins: [ean13('62999' + String(5200000 + i * 913).padStart(7, '0'))] }));
     const rnd = lcg(20261207);
@@ -195,7 +195,7 @@
   function finish(state) {
     state.carts = {};
     state.pharmacies.forEach(p => PFT.ensureCart(state, p.id));
-    state.dataHistory.push({ id: 'UPD-0001', at: state.stockData.snapshotAt, by: 'Supervisor', method: 'Upload Combined File', touches: ['stock', 'sales'], simulated: true, status: 'Success',
+    state.dataHistory.push({ id: 'UPD-0001', at: state.stockData.snapshotAt, by: 'د. أحمد إبراهيم', method: 'Upload Combined File', touches: ['stock', 'sales'], simulated: true, status: 'Success',
       stockRecords: PFT.sum(Object.values(state.stockData.records), m => Object.keys(m).length), salesRecords: PFT.sum(Object.values(state.salesData.records), m => Object.values(m).filter(v => v != null).length), salesPeriod: state.salesData.period, snapshotAt: state.stockData.snapshotAt });
     state.meta.seq.import = 1;
     return state;
