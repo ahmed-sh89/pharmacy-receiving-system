@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const PFT = root.PFT;
-  PFT.SCHEMA = 9;
+  PFT.SCHEMA = 10;
 
   function ean13(base12) {
     const s = base12.split('').reduce((t, d, i) => t + Number(d) * (i % 2 ? 3 : 1), 0);
@@ -123,7 +123,7 @@
 
     const t122 = submit(6, 60);
     PFT.confirmTransfer(state, ctx('A005', 57), { requestId: t122, to: 'TO-000562491', lines: [
-      { lineId: L(t122, 'Panadol'), transferQty: 10 }, { lineId: L(t122, 'Fevadol'), transferQty: 0, diff: 'INSUFFICIENT' }, { lineId: L(t122, 'Brufen'), transferQty: 0, diff: 'NOT_AVAILABLE' }] });
+      { lineId: L(t122, 'Panadol'), transferQty: 10 }, { lineId: L(t122, 'Fevadol'), transferQty: 0, diff: 'DEFER' }, { lineId: L(t122, 'Brufen'), transferQty: 0, diff: 'NOT_AVAILABLE' }] });
     recvAll(shipOf(t122), 'A003', 40);
 
     const t123 = submit(7, 20);
@@ -166,16 +166,10 @@
       else recvAll(sh, acc(from), h - 20);
     });
 
-    // Supervisor directives (V3.1): one already acknowledged, one new on the demo pharmacy 001.
-    PFT.issueDirective(state, ctx('SUP', 16), { requestId: t123, type: 'QTY', note: 'حوّلوا 2 من Zyrtec فقط اليوم، والباقي مع التوريد القادم.', lines: [{ lineId: L(t123, 'Zyrtec'), qty: 2 }] });
-    PFT.ackDirective(state, ctx('A006', 15), { directiveId: state.directives[0].id });
-    PFT.issueDirective(state, ctx('SUP', 3), { requestId: t124, type: 'EXECUTE', note: 'الصيدلية 005 تحتاج هذه الأصناف للمرضى اليوم.', due: now.slice(0, 10) });
-
-    // Cumulative example: partial first TO, then a supervisor directive for 3 more with a new TO (6 requested → 3 received, never 6 + 3).
-    const d3 = PFT.issueDirective(state, ctx('SUP', 36), { requestId: t122, type: 'QTY', note: 'حوّلوا 3 من Fevadol، الصيدلية 003 تحتاجها.', lines: [{ lineId: L(t122, 'Fevadol'), qty: 3 }] });
-    PFT.ackDirective(state, ctx('A005', 35), { directiveId: d3.id });
+    // Cumulative example (no supervisor request in the seed): first TO 10, a later TO with 3 of the deferred Fevadol.
     PFT.transferRemaining(state, ctx('A005', 30), { requestId: t122, to: 'TO-000562512', lines: [{ lineId: L(t122, 'Fevadol'), qty: 3 }] });
     recvAll(shipOf(t122, 1), 'A003', 26);
+    PFT.closeRemaining(state, ctx('A005', 24), { requestId: t122, reason: 'INSUFFICIENT', note: '' });
 
     state.notifications.forEach(n => { if (Date.parse(n.at) < Date.parse(now) - 36 * 3600000) n.read = true; });
     return finish(state);

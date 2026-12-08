@@ -1,5 +1,5 @@
 /* PROTOTYPE V2 — request workspace drawer: combined approval + transfer, extra TOs, closure,
- * driver pickup, per-TO receiving and discrepancies, supervisor "إجراء إداري" and supplier replies. */
+ * driver pickup, per-TO receiving and discrepancies, supervisor requests. */
 (function (root) {
   'use strict';
   const PFT = root.PFT, K = PFT.ui, esc = K.esc, I = K.icon, X = PFT.app;
@@ -18,7 +18,7 @@
     const decided = !!req.respondedAt;
     const parts = [];
     if (req.cancelled) parts.push(`<div class="note gray">${I('x')}${K.ar(`${req.cancelled.reason === 'SUPERVISOR' ? 'ألغى المشرف' : req.cancelled.side === 'supplier' ? 'ألغت الصيدلية المحوِّلة' : 'ألغت الصيدلية الطالبة'} هذا الطلب في ${K.fmtDT(req.cancelled.at)}: ${PFT.cancelLabel(req.cancelled)}${req.cancelled.note ? ' — ' + req.cancelled.note : ''}${isReq && req.cancelled.side === 'supplier' ? '. يمكنك إنشاء طلب جديد.' : ''}`)}</div>`);
-    if (req.origin === 'bulk') parts.push(`<div class="note purple">${I('layers')}${K.ar(`تحويل بتوجيه من المشرف ضمن الدفعة ${req.bulkId}. لا يمكن للصيدلية الطالبة إلغاؤه.`)}</div>`);
+    if (req.origin === 'bulk') parts.push(`<div class="note purple">${I('layers')}${K.ar(`تحويل بطلب من المشرف ضمن الدفعة ${req.bulkId}. لا يمكن للصيدلية الطالبة إلغاؤه.`)}</div>`);
     parts.push(directiveSection(req, { sup }));
     if (isSupplier && !decided && !req.cancelled) parts.push(decisionWorkspace(req));
     else parts.push(`<div class="sec"><h4>${I('box')}<span class="ar">الأصناف</span></h4>${X.lineDetail(row)}</div>`);
@@ -94,7 +94,7 @@
     return `<div class="workspace amberWs" data-anchor="more"><div class="wsHead"><h3>${I('truck')}<span class="ar">تحويل الكمية المتبقية</span></h3><span class="chip c-amber ar">متبقٍ ${t.remaining} وحدة</span><span class="grow"></span>${btn('Close Remaining…', 'formOpen', { cls: 'sm danger', icon: 'x', data: { key: 'close-' + req.id } })}</div>
       ${undoBox}${K.ar('يمكن تسجيل أكثر من رقم TO لنفس الطلب (تحويل على دفعات). لا يمكن تجاوز الكمية المعتمدة المتبقية.', 'hint block')}
       <table class="tbl ws"><thead><tr><th>Item Code</th><th>Item Name</th><th class="num">Approved</th><th class="num">Transferred</th><th class="num">Remaining</th><th class="num">Transfer Now</th></tr></thead><tbody>
-      ${lines.map(({ l, mm }) => { const v = m.q[l.id] != null ? m.q[l.id] : String(mm.remaining); m.q[l.id] = v; return `<tr><td class="mono"><bdi dir="ltr">${l.code}</bdi></td><td>${esc(PFT.itemName(s, l.code))}${mm.instructed ? ' <span class="chip c-purple soft ar">توجيه المشرف</span>' : ''}</td><td class="num">${mm.approved}</td><td class="num">${mm.shipped}</td><td class="num"><b>${mm.remaining}</b></td>
+      ${lines.map(({ l, mm }) => { const v = m.q[l.id] != null ? m.q[l.id] : String(mm.remaining); m.q[l.id] = v; return `<tr><td class="mono"><bdi dir="ltr">${l.code}</bdi></td><td>${esc(PFT.itemName(s, l.code))}${mm.instructed ? ' <span class="chip c-purple soft ar">طلب المشرف</span>' : ''}</td><td class="num">${mm.approved}</td><td class="num">${mm.shipped}</td><td class="num"><b>${mm.remaining}</b></td>
         <td class="num"><input class="input qty ${X.hasErr(scope, l.id) ? 'bad' : ''}" data-bind="more|${req.id}|q|${l.id}" value="${esc(v)}" inputmode="numeric" aria-label="Transfer now ${esc(PFT.itemName(s, l.code))}"></td></tr>${X.hasErr(scope, l.id) ? `<tr class="errRow"><td colspan="6">${fe(scope, l.id)}</td></tr>` : ''}`; }).join('')}</tbody></table>
       <div class="wsFoot"><span class="grow"></span>${toField(`more|${req.id}|to`, m.to, 'tom-' + req.id, scope)}${btn('Register TO', 'transferRemaining', { cls: 'transfer', icon: 'truck', data: { id: req.id } })}</div>${fe(scope)}
       ${cl ? `<div class="inlineForm danger">${K.ar('إغلاق الكمية المتبقية يعني أنها لن تُحوَّل. يُسجَّل السبب في السجل.', 'b')}<div class="row gap"><select class="input sm ar" dir="rtl" data-bind="forms|close-${req.id}|reason" data-rr>${reasonOpts(cl.reason)}</select><input class="input sm ar grow" dir="rtl" data-bind="forms|close-${req.id}|note" value="${esc(cl.note || '')}" placeholder="${cl.reason === 'OTHER' ? 'اكتب السبب (مطلوب)' : 'ملاحظة (اختياري)'}">${btn('Close Remaining', 'closeRemaining', { cls: 'sm dangerFill', data: { id: req.id } })}${btn('Cancel', 'formClose', { cls: 'sm ghost', data: { key: 'close-' + req.id } })}</div>${fe('close:' + req.id, 'close')}</div>` : ''}</div>`;
@@ -169,7 +169,7 @@
   }
   A.cancelReq = (el) => { const f = ui.forms['cancel-' + el.dataset.id] || {}; if (act('cancelRequest', { requestId: el.dataset.id, reason: f.reason, note: f.note }, ['تم إلغاء الطلب', el.dataset.id, 'red'], 'cancel:' + el.dataset.id)) delete ui.forms['cancel-' + el.dataset.id]; };
 
-  /* ---------- V3.1 «توجيه من المشرف» (Supervisor Directive) ---------- */
+  /* ---------- «طلب من المشرف» (Supervisor request; code name: directive) ---------- */
   function dirWhy(req, type) {
     const s = S(), t = PFT.requestTotals(s, req), pending = req.lines.some(l => l.decision === 'pending');
     const gap = req.lines.some(l => PFT.lineGap(s, req, l) > 0);
@@ -181,8 +181,8 @@
   function dirItem(req, d, target) {
     const s = S(), st = PFT.directiveStatus(s, d), def = PFT.DIRECTIVE_TYPES[d.type];
     const lines = d.lines.length ? `<div class="hint">${d.lines.map(x => { const l = req.lines.find(y => y.id === x.lineId); return `<bdi dir="ltr">${esc(PFT.itemName(s, l.code))}</bdi>: ${x.qty}`; }).join(' · ')}</div>` : '';
-    return `<div class="dirItem t-${K.DIR_TONE[st]}" id="dir-${d.id}"><div class="row gap wrap">${K.ar('توجيه من المشرف: ' + def.label, 'b')}${K.dirChip(st)}<span class="grow"></span><span class="faint ar" dir="rtl">${esc(d.byLabel)} · ${K.fmtShort(d.at)}</span></div>
-      ${d.note ? `<div>${K.ar(d.note)}</div>` : ''}${lines}${d.due ? `<div class="hint">${I('clock')}${K.ar(K.dueText(d.due))}</div>` : ''}<div class="hint">${K.ar(d.effect)}</div>
+    return `<div class="dirItem t-${K.DIR_TONE[st]}" id="dir-${d.id}"><div class="row gap wrap">${K.ar(PFT.SUP_PREFIX + PFT.directiveText(d, X.now().slice(0, 10)), 'b')}${K.dirChip(st)}<span class="grow"></span><span class="faint ar" dir="rtl">${esc(d.byLabel)} · ${K.fmtShort(d.at)}</span></div>
+      ${lines}<div class="hint">${K.ar(d.effect)}</div>
       ${d.seenAt ? `<div class="hint okTxt">${I('eye')}${K.ar('اطلعت الصيدلية ' + K.fmtShort(d.seenAt))}</div>` : ''}
       ${target && st === 'new' ? `<div class="row end">${btn('', 'ackDir', { cls: 'sm dangerFill', data: { id: d.id }, id: 'ack-' + d.id, html: `${I('check')}<span class="btnAr">تم الاطلاع</span>` })}</div>` : ''}</div>`;
   }
@@ -190,37 +190,37 @@
     const s = S(), list = PFT.directivesOf(s, req.id).slice().reverse();
     if (!who.sup && !list.length) return '';
     const f = ui.dir[req.id];
-    const tools = who.sup ? `${K.ar('اختر إجراءً واحداً. يصل للصيدلية كشريط أحمر لا يختفي إلا بعد «تم الاطلاع»، ويُسجَّل في السجل باسمك ووقته.', 'hint block')}<div class="dirBtns">${Object.keys(PFT.DIRECTIVE_TYPES).map(k => { const why = dirWhy(req, k), def = PFT.DIRECTIVE_TYPES[k];
+    const tools = who.sup ? `${K.ar('اختر الطلب وموعده. يصل للصيدلية كشريط أحمر حتى «تم الاطلاع»، ويُسجَّل باسمك ووقته.', 'hint block')}<div class="dirBtns">${Object.keys(PFT.DIRECTIVE_TYPES).map(k => { const why = dirWhy(req, k), def = PFT.DIRECTIVE_TYPES[k];
       return `<button type="button" class="dirBtn ${f && f.type === k ? 'on' : ''} ${k === 'CANCEL' ? 'neg' : ''}" data-act="dirPick" data-id="${req.id}" data-type="${k}" id="dirPick-${k}" ${why ? 'disabled' : ''}><b class="ar" dir="rtl">${esc(def.label)}</b><small class="ar" dir="rtl">${esc(why || def.hint)}</small></button>`; }).join('')}</div>${f ? dirForm(req, f) : ''}` : '';
     const mine = me().pharmacyId;
-    return `<div class="sec dirSec" data-anchor="directive"><h4>${I('gavel')}<span class="ar">توجيه من المشرف</span>${list.length ? ' · ' + list.length : ''}</h4>${tools}${list.map(d => dirItem(req, d, !who.sup && mine === d.targetId)).join('')}</div>`;
+    return `<div class="sec dirSec" data-anchor="directive"><h4>${I('gavel')}<span class="ar">طلب من المشرف</span>${list.length ? ' · ' + list.length : ''}</h4>${tools}${list.map(d => dirItem(req, d, !who.sup && mine === d.targetId)).join('')}</div>`;
   }
   function dirForm(req, f) {
     const s = S(), scope = 'dir:' + req.id, pending = req.lines.some(l => l.decision === 'pending'), def = PFT.DIRECTIVE_TYPES[f.type];
     let extra = '';
     if (f.type === 'QTY') {
-      extra = `<table class="tbl ws"><thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Transferred</th><th class="num">Available</th><th class="num">Directive Qty</th></tr></thead><tbody>${req.lines.map(l => {
+      extra = `<table class="tbl ws"><thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Transferred</th><th class="num">Available</th><th class="num">Qty To Transfer</th></tr></thead><tbody>${req.lines.map(l => {
         const m = PFT.lineMetrics(s, req, l), c = PFT.policyCalc(s, req.toId, l.code, { exceptRequestId: req.id }) || {}, max = pending ? l.requested : m.remaining + PFT.lineGap(s, req, l);
         return `<tr><td><bdi dir="ltr" class="mono">${l.code}</bdi> ${esc(PFT.itemName(s, l.code))}</td><td class="num">${l.requested}</td><td class="num">${m.shipped}</td><td class="num">${c.effective == null ? '—' : c.effective}</td><td class="num"><input class="input qty ${X.hasErr(scope, l.id) ? 'bad' : ''}" data-bind="dir|${req.id}|q|${l.id}" value="${esc((f.q || {})[l.id] || '')}" placeholder="max ${max}" inputmode="numeric" ${max ? '' : 'disabled'} aria-label="Directive quantity"></td></tr>${X.hasErr(scope, l.id) ? `<tr class="errRow"><td colspan="5">${fe(scope, l.id)}</td></tr>` : ''}`; }).join('')}</tbody></table>${fe(scope, 'lines')}`;
     }
     return `<div class="inlineForm dirForm${fresh('df-' + req.id + f.type)}"><div class="row gap">${K.ar(def.label, 'b')}<span class="grow"></span>${btn('', 'dirClose', { cls: 'iconOnly ghost sm', icon: 'x', data: { id: req.id }, title: 'Close' })}</div>${extra}
-      <div class="dirFields"><label class="fld ar grow">ملاحظة للصيدلية<textarea class="input ar" dir="rtl" rows="2" data-bind="dir|${req.id}|note" id="dirNote" placeholder="${f.type === 'CANCEL' ? 'سبب الإلغاء (اختياري)' : 'مثال: الصيدلية تحتاج الصنف اليوم'}">${esc(f.note || '')}</textarea></label>
-      <label class="fld ar">المطلوب (اختياري): نهاية اليوم أو تاريخ<button type="button" class="btn xs ghost dueToday" data-act="dirToday" data-id="${req.id}" id="dirToday"><span class="btnAr">نهاية اليوم</span></button><input class="input ${X.hasErr(scope, 'due') ? 'bad' : ''}" type="date" data-bind="dir|${req.id}|due" id="dirDue" value="${esc(f.due || '')}" min="${X.now().slice(0, 10)}" dir="ltr"></label></div>${fe(scope, 'due')}${fe(scope, 'type')}${fe(scope)}
-      <div class="row end gap">${btn('', 'dirClose', { cls: 'sm ghost', data: { id: req.id }, html: '<span class="btnAr">إلغاء</span>' })}${btn('', 'dirSubmit', { cls: 'sm ' + (f.type === 'CANCEL' ? 'dangerFill' : 'primary'), data: { id: req.id }, id: 'dirSubmit', html: `${I('send')}<span class="btnAr">إرسال التوجيه</span>` })}</div></div>`;
+      ${f.type === 'CANCEL' ? '' : `<div class="dirWhen"><span class="ar faint" dir="rtl">الموعد:</span>${[['none', 'بدون موعد', 'dirDueNone'], ['today', 'اليوم', 'dirToday'], ['date', 'قبل تاريخ', 'dirDueDate']].map(([k, t, id]) => `<button type="button" class="btn xs ${(f.when || 'none') === k ? 'primary' : 'ghost'}" data-act="dirWhen" data-id="${req.id}" data-when="${k}" id="${id}"><span class="btnAr">${t}</span></button>`).join('')}${f.when === 'date' ? `<input class="input ${X.hasErr(scope, 'due') ? 'bad' : ''}" type="date" data-bind="dir|${req.id}|due" id="dirDue" value="${esc(f.due || '')}" min="${X.now().slice(0, 10)}" dir="ltr" aria-label="Due date">` : ''}</div>`}${fe(scope, 'due')}${fe(scope, 'type')}${fe(scope)}
+      <div class="row end gap">${btn('', 'dirClose', { cls: 'sm ghost', data: { id: req.id }, html: '<span class="btnAr">إلغاء</span>' })}${btn('', 'dirSubmit', { cls: 'sm ' + (f.type === 'CANCEL' ? 'dangerFill' : 'primary'), data: { id: req.id }, id: 'dirSubmit', html: `${I('send')}<span class="btnAr">إرسال للصيدلية</span>` })}</div></div>`;
   }
-  A.dirPick = (el) => { ui.dir[el.dataset.id] = { type: el.dataset.type, note: '', due: '', q: {} }; };
-  A.dirToday = (el) => { ui.dir[el.dataset.id].due = X.now().slice(0, 10); };
+  A.dirPick = (el) => { ui.dir[el.dataset.id] = { type: el.dataset.type, when: 'none', due: '', q: {} }; };
+  A.dirWhen = (el) => { ui.dir[el.dataset.id].when = el.dataset.when; };
   A.dirClose = (el) => { delete ui.dir[el.dataset.id]; };
   A.dirSubmit = (el) => {
     const id = el.dataset.id, f = ui.dir[id];
     const lines = Object.keys(f.q || {}).map(k => ({ lineId: k, qty: f.q[k] }));
-    const d = act('issueDirective', { requestId: id, type: f.type, note: f.note, due: f.due, lines }, (r) => ['تم إرسال التوجيه', `${PFT.DIRECTIVE_TYPES[r.type].label} — ${id}. يظهر للصيدلية كشريط أحمر حتى «تم الاطلاع».`, 'blue'], 'dir:' + id);
+    const due = f.type === 'CANCEL' || f.when === 'none' || !f.when ? '' : f.when === 'today' ? X.now().slice(0, 10) : (f.due || 'missing');
+    const d = act('issueDirective', { requestId: id, type: f.type, due, lines }, (r) => ['تم الإرسال للصيدلية', `${PFT.SUP_PREFIX}${PFT.directiveText(r, X.now().slice(0, 10))} — ${id}. يظهر لها كشريط أحمر حتى «تم الاطلاع».`, 'blue'], 'dir:' + id);
     if (d) { delete ui.dir[id]; delete ui.dec[id]; if (S().meta.guide === id) X.store.mutate(st => { st.meta.guideDirective = d.id; }); }
   };
-  A.ackDir = (el) => { act('ackDirective', { directiveId: el.dataset.id }, ['تم الاطلاع على توجيه المشرف', 'يرى المشرف الآن أنك اطلعت عليه.', 'blue'], 'ack'); };
+  A.ackDir = (el) => { act('ackDirective', { directiveId: el.dataset.id }, ['تم الاطلاع على طلب المشرف', 'يرى المشرف الآن أنك اطلعت عليه.', 'blue'], 'ack'); };
   A.dirOpen = (el) => { const r = S().requests.find(x => x.id === el.dataset.req); if (!r) return; if (!X.isSup()) X.setView(r.toId === myPid() ? 'incoming' : 'outgoing'); ui.drawer = r.id; ui.drawerFocus = 'directive'; };
 
-  /* ---------- V3.1 «توجيهات المشرف» follow-up list (pharmacy and supervisor) ---------- */
+  /* ---------- «طلبات المشرف» follow-up list (pharmacy and supervisor) ---------- */
   X.V.directives = function () {
     const s = S(), sup = X.isSup(), a = me();
     const all = PFT.directivesFor(s, sup ? { regionId: a.regionId } : { pharmacyId: a.pharmacyId });
@@ -234,14 +234,14 @@
       { label: 'Done', value: n('done'), icon: 'check', tone: 'green', act: 'dirFilter', key: 'done', on: f === 'done' },
       { label: 'All', value: all.length, icon: 'gavel', tone: 'navy', act: 'dirFilter', key: 'all', on: f === 'all' }
     ]);
-    return `${X.pageHead('Supervisor Directives', '')}${kpis}
-      <div class="card"><table class="tbl hover sepRows dirTbl"><thead><tr><th>Directive</th><th>Request</th><th>Direction</th><th>Action</th><th>Due</th><th>Issued</th><th>Status</th><th class="num">Open</th></tr></thead><tbody>
+    return `${X.pageHead('Supervisor Requests', '')}${kpis}
+      <div class="card"><table class="tbl hover sepRows dirTbl"><thead><tr><th>No.</th><th>Request</th><th>Direction</th><th>Action</th><th>Due</th><th>Issued</th><th>Status</th><th class="num">Open</th></tr></thead><tbody>
       ${rows.length ? rows.map(d => { const r = s.requests.find(x => x.id === d.requestId), st = stOf(d), row = PFT.requestRow(s, r);
         return `<tr class="${st === 'new' ? 'dirNew' : ''}" data-act="dirOpen" data-req="${r.id}"><td class="mono"><bdi dir="ltr">${d.id}</bdi></td><td class="mono"><bdi dir="ltr">${r.id}</bdi></td><td>${K.route(row.to, row.from)}</td>
-          <td>${K.ar(PFT.DIRECTIVE_TYPES[d.type].label, 'b')}${d.note ? `<small class="block ar" dir="rtl">${esc(d.note)}</small>` : ''}</td><td>${d.due ? K.ar(K.dueText(d.due)) : '<span class="faint">—</span>'}</td><td><span class="ar" dir="rtl">${esc(d.byLabel)}</span><small class="block">${K.fmtShort(d.at)}</small></td>
+          <td>${K.ar(PFT.directiveText(Object.assign({}, d, { due: null })), 'b')}</td><td>${d.due ? K.ar(PFT.dueWords(d.due, d.at.slice(0, 10), X.now().slice(0, 10))) : '<span class="faint">—</span>'}</td><td><span class="ar" dir="rtl">${esc(d.byLabel)}</span><small class="block">${K.fmtShort(d.at)}</small></td>
           <td>${K.dirChip(st)}${d.seenAt ? `<small class="block faint">${K.fmtShort(d.seenAt)}</small>` : ''}</td>
           <td class="num">${!sup && st === 'new' ? btn('', 'ackDir', { cls: 'sm dangerFill', data: { id: d.id }, html: '<span class="btnAr">تم الاطلاع</span>' }) : btn('Open', 'dirOpen', { cls: 'sm ghost', data: { req: r.id } })}</td></tr>`; }).join('')
-        : `<tr><td colspan="8">${X.empty('لا توجد توجيهات في هذا العرض', '', 'gavel')}</td></tr>`}</tbody></table></div>`;
+        : `<tr><td colspan="8">${X.empty('لا توجد طلبات من المشرف في هذا العرض', '', 'gavel')}</td></tr>`}</tbody></table></div>`;
   };
   A.dirFilter = (el) => { ui.views['dirF-' + ui.account] = el.dataset.key; };
 

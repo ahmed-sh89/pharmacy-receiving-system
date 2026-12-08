@@ -67,9 +67,9 @@
     v.groups.forEach(g => {
       const req = PFT.newRequest(state, ctx, { fromId: g.to.id, toId: g.from.id, lines: g.lines, origin: 'bulk', bulkId: bulk.id });
       bulk.requestIds.push(req.id);
-      PFT.audit(state, ctx, { requestId: req.id, type: 'BULK_CREATED', detail: `تحويل بتوجيه من المشرف ضمن الدفعة ${bulk.id}: ${req.lines.length} صنف، ${PFT.sum(req.lines, l => l.requested)} وحدة من صيدلية ${g.from.code} إلى صيدلية ${g.to.code}.` });
-      PFT.notify(state, ctx, [PFT.accountForPharmacy(state, g.from.id)], { type: 'NEW_REQUEST', requestId: req.id, title: 'طلب تحويل جديد بتوجيه من المشرف', body: `${req.id} (${bulk.id}): حوّل ${PFT.sum(req.lines, l => l.requested)} وحدة إلى صيدلية ${g.to.code}.` });
-      PFT.notify(state, ctx, [PFT.accountForPharmacy(state, g.to.id)], { type: 'BULK_INFO', requestId: req.id, title: 'تحويل قادم بتوجيه من المشرف', body: `${req.id} (${bulk.id}): ${PFT.sum(req.lines, l => l.requested)} وحدة من صيدلية ${g.from.code}.` });
+      PFT.audit(state, ctx, { requestId: req.id, type: 'BULK_CREATED', detail: `تحويل بطلب من المشرف ضمن الدفعة ${bulk.id}: ${req.lines.length} صنف، ${PFT.sum(req.lines, l => l.requested)} وحدة من صيدلية ${g.from.code} إلى صيدلية ${g.to.code}.` });
+      PFT.notify(state, ctx, [PFT.accountForPharmacy(state, g.from.id)], { type: 'NEW_REQUEST', requestId: req.id, title: 'طلب تحويل جديد من المشرف', body: `${req.id} (${bulk.id}): حوّل ${PFT.sum(req.lines, l => l.requested)} وحدة إلى صيدلية ${g.to.code}.` });
+      PFT.notify(state, ctx, [PFT.accountForPharmacy(state, g.to.id)], { type: 'BULK_INFO', requestId: req.id, title: 'تحويل قادم بطلب من المشرف', body: `${req.id} (${bulk.id}): ${PFT.sum(req.lines, l => l.requested)} وحدة من صيدلية ${g.from.code}.` });
     });
     state.bulks.push(bulk);
     PFT.audit(state, ctx, { requestId: null, bulkId: bulk.id, type: 'BULK', detail: `تم إنشاء الدفعة ${bulk.id} (${bulk.requestIds.length} طلب) بواسطة ${sup.label}.` });

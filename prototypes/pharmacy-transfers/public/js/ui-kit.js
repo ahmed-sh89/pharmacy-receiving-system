@@ -69,7 +69,7 @@
   /** Arabic companions for the English UI (English stays the primary LTR label; Arabic is a small RTL subtitle). */
   K.AR = {
     // navigation + page titles
-    'Find Stock': 'البحث عن الأصناف', 'Pending Additional': 'بانتظار تحويل الكمية الإضافية', 'Partially Completed': 'مكتمل جزئيًا', 'Remaining Qty': 'المتبقي', 'New': 'جديد', 'Seen': 'تم الاطلاع', 'Done': 'تم التنفيذ', 'Supervisor Directives': 'توجيهات المشرف', 'Availability Rule': 'معادلة المتاح', 'Directive': 'التوجيه', 'Action': 'الإجراء', 'Due': 'المطلوب', 'Issued': 'أُرسل', 'Directive Qty': 'الكمية الموجهة', 'Available': 'المتاح', 'Transferred': 'المحوَّل', 'Daily Avg': 'متوسط يومي', 'Coverage': 'التغطية', 'Kept': 'يُحتفظ به', 'Category': 'الفئة', 'Override': 'تعديل يدوي', 'Usage': 'المبيعات/الاستهلاك', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
+    'Find Stock': 'البحث عن الأصناف', 'Pending Additional': 'بانتظار تحويل الكمية الإضافية', 'Partially Completed': 'مكتمل جزئيًا', 'Remaining Qty': 'المتبقي', 'New': 'جديد', 'Seen': 'تم الاطلاع', 'Done': 'تم التنفيذ', 'Supervisor Requests': 'طلبات المشرف', 'Availability Rule': 'معادلة المتاح', 'Directive': 'طلب المشرف', 'No.': 'الرقم', 'Qty To Transfer': 'الكمية المطلوب تحويلها', 'Action': 'الإجراء', 'Due': 'الموعد', 'Issued': 'أُرسل', 'Directive Qty': 'الكمية المطلوب تحويلها', 'Available': 'المتاح', 'Transferred': 'المحوَّل', 'Daily Avg': 'متوسط يومي', 'Coverage': 'التغطية', 'Kept': 'يُحتفظ به', 'Category': 'الفئة', 'Override': 'تعديل يدوي', 'Usage': 'المبيعات/الاستهلاك', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
     'Transfer History': 'سجل التحويلات', 'Overview': 'نظرة عامة', 'Transfers': 'التحويلات', 'Pharmacies': 'الصيدليات', 'Bulk Transfer': 'التحويل الجماعي',
     'Data Management': 'إدارة البيانات', 'New Bulk Transfer': 'تحويل جماعي جديد', 'Review Bulk Transfer': 'مراجعة التحويل الجماعي',
     // KPIs
@@ -115,13 +115,13 @@
     'Outgoing Transfers': 'طلباتك المرسلة مجمّعة حسب الصيدلية المحوِّلة. تابع مسار كل طلب، وعند وصول الأصناف اضغط «تأكيد الاستلام».',
     'Transfer History': 'كل التحويلات الواردة والصادرة مع إمكانية البحث والتصدير إلى Excel أو PDF.',
     'Overview': 'ملخص التحويلات في المنطقة: الطلبات المتأخرة، المعلقة، ونسبة التلبية لكل صيدلية.',
-    'Transfers': 'سجل كل طلبات المنطقة. اضغط على أي طلب لرؤية تفاصيله ومساره، أو لإضافة إجراء إداري.',
+    'Transfers': 'سجل كل طلبات المنطقة. اضغط على أي طلب لرؤية تفاصيله ومساره، أو لإرسال طلب من المشرف.',
     'Pharmacies': 'أداء كل صيدلية: الطلبات المرسلة والواردة والمعلقة ونسبة التلبية.',
     'Bulk Transfer': 'وجّه عدة تحويلات بين الصيدليات دفعة واحدة، إدخالاً يدوياً أو من ملف Excel.',
     'New Bulk Transfer': 'أضف الصفوف (من، إلى، الصنف، الكمية) ثم راجع وأرسل.',
     'Review Bulk Transfer': 'راجع الطلبات الناتجة قبل الإرسال النهائي.',
     'Data Management': 'بيانات الرصيد والمبيعات التجريبية (رفع ومزامنة محاكاة).',
-    'Supervisor Directives': 'كل توجيهات المشرف وحالتها: جديد ← تم الاطلاع ← تم التنفيذ. التوجيه يعمل على الطلب نفسه، وهذه القائمة للمتابعة فقط.',
+    'Supervisor Requests': 'كل طلبات المشرف وحالتها: جديد ← تم الاطلاع ← تم التنفيذ. الطلب يعمل على التحويل نفسه، وهذه القائمة للمتابعة فقط.',
     'Availability Rule': 'كيف نحسب الكمية المتاحة للتحويل في كل صيدلية. اضبط المعاملات أو اختر قالباً جاهزاً، وشاهد أثر ذلك على كل صنف قبل الحفظ.'
   };
   K.bi = (en, cls) => { const a = K.arOf(en); return a ? `<span class="bi ${cls || ''}"><span class="biAr" dir="rtl" lang="ar">${esc(a)}</span><small class="biEn">${esc(en)}</small></span>` : esc(en); };
@@ -179,8 +179,8 @@
   K.bulkTag = (req) => (req.bulkId ? `<span class="tag t-purple" title="Supervisor bulk transfer">${I('layers')}${esc(req.bulkId)}</span>` : '') + K.dirTag(req);
   /** «المطلوب: نهاية اليوم» when the due date is today, else «المطلوب: <date>». */
   K.dueText = (due) => { const t = PFT.app && PFT.app.now ? PFT.app.now().slice(0, 10) : ''; return due === t ? 'المطلوب: نهاية اليوم' : 'المطلوب: ' + due; };
-  /** V3.1: «توجيه من المشرف» badge while a supervisor directive is in force on the transfer. */
-  K.dirTag = (req) => { const st = PFT.app && PFT.app.S && PFT.app.S(); return st && PFT.activeDirective && PFT.activeDirective(st, req.id) ? `<span class="tag t-red dirTag" dir="rtl" lang="ar" title="Supervisor directive">${I('gavel')}توجيه من المشرف</span>` : ''; };
+  /** «طلب من المشرف» badge while a supervisor directive is in force on the transfer. */
+  K.dirTag = (req) => { const st = PFT.app && PFT.app.S && PFT.app.S(); return st && PFT.activeDirective && PFT.activeDirective(st, req.id) ? `<span class="tag t-red dirTag" dir="rtl" lang="ar" title="Supervisor directive">${I('gavel')}طلب من المشرف</span>` : ''; };
   const DIR_TONE = { new: 'red', seen: 'amber', done: 'green', superseded: 'gray' };
   K.DIR_TONE = DIR_TONE;
   K.dirChip = (st) => `<span class="chip c-${DIR_TONE[st]} ar dirChip" dir="rtl" lang="ar" data-st="${st}">${esc(PFT.DIRECTIVE_STATUS[st])}</span>`;

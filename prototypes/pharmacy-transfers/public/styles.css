@@ -570,7 +570,7 @@ body.mode-sv .pageHead .arHint{background:var(--navy-soft);border-color:#D2DAE7}
   @page{size:A4 landscape;margin:10mm}
 }
 
-/* ---------- V3.1: «توجيه من المشرف» + «معادلة المتاح» ---------- */
+/* ---------- V3.1: «طلب من المشرف» + «معادلة المتاح» ---------- */
 .dirBanner{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:9px 14px;background:var(--red);color:#fff;font-size:14px;box-shadow:inset 0 -2px 0 var(--red-dark)}
 .dirBanner>.i{flex:none;width:20px;height:20px}
 .dirBanner .dbText{text-align:right;line-height:1.5;min-width:0}.dirBanner .dbText b{font-weight:800}.dirBanner .dbMore{opacity:.85;font-size:12.5px}
@@ -585,6 +585,7 @@ body.mode-sv .pageHead .arHint{background:var(--navy-soft);border-color:#D2DAE7}
 .dirItem{border-right:4px solid var(--c, var(--red));background:var(--surface);border-radius:8px;padding:8px 11px;margin-top:8px;display:flex;flex-direction:column;gap:4px;box-shadow:var(--shadow-sm)}
 .dirItem.t-red{--c:var(--red)}.dirItem.t-amber{--c:var(--amber)}.dirItem.t-green{--c:var(--green)}.dirItem.t-gray{--c:var(--gray)}
 .dirFields{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:10px;margin-top:8px}.dirFields .fld{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.dirWhen{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}.dirWhen .input[type=date]{width:170px}
 .dirTag{--s:var(--red-soft);--c:var(--red-dark)}.dirTag .i{width:12px;height:12px}
 .reqTop .dirTag{margin-inline-start:4px}
 .nItem.nHigh{border-right:4px solid var(--red);background:#FFF5F5}.nItem.nHigh .t{color:var(--red-dark);font-weight:800}

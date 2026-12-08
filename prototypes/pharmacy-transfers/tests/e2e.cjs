@@ -269,7 +269,8 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await page.fill(`[data-bind="dir|${panReq.id}|q|${lid}"]`, String(maxQ + 1)); await click('#dirSubmit');
   assert.ok(await page.locator('.dirForm .fieldErr').count() >= 1, 'over-remaining refused');
   await page.fill(`[data-bind="dir|${panReq.id}|q|${lid}"]`, '1'); await click('#dirSubmit');
-  assert.match(await lastToast(), /تم إرسال التوجيه/);
+  assert.match(await lastToast(), /تم الإرسال للصيدلية[\s\S]*من المشرف: تحويل 1 وحدة/);
+  assert.equal(await page.locator('.drawer textarea').count(), 0, 'no justification/note field');
   assert.equal(await page.locator('.drawer .dirChip[data-st="new"]').count(), 1);
   ok(22, 'supervisor directive is the single intervention (no «إجراء إداري»): 4 actions, quantity limited to the remaining');
   await shot('09-supervisor-directive');
@@ -405,7 +406,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   const mNav = async (k) => { await m.click('.burger'); await m.waitForTimeout(250); await m.click('#nav-' + k); await m.waitForTimeout(200); await mOverflow(k); };
   for (const k of ['overview', 'transfers', 'pharmacies', 'directives', 'benefit', 'bulk', 'rule', 'data']) await mNav(k);
   await m.click('#modePharmacy'); await m.waitForTimeout(150);
-  assert.equal(await m.locator('#dirBanner').count(), 1, 'red directive banner on mobile');
+  assert.equal(await m.locator('#dirBanner').count(), 0, 'no red banner on first entry (no seeded supervisor requests)');
   for (const k of ['find', 'cart', 'incoming', 'outgoing', 'directives', 'history']) await mNav(k);
   await mNav('incoming');
   assert.ok(await m.locator('td[data-label="Status"]').count() >= 1, 'tables render as labelled cards');
@@ -458,7 +459,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   ok(32, 'guided trial: "ابدأ تجربة جديدة" clears requests/TOs/notifications and restores Stock; the «الآن» banner walks requester → supplier → receipt → supervisor; 3-step journey; benefit screen');
   if (shots) await g.screenshot({ path: `${shots}/16-trial-supervisor.png` });
 
-  /* ---------- V3.1 «توجيه من المشرف» inside the guided trial + «معادلة المتاح» ---------- */
+  /* ---------- «طلب من المشرف» inside the guided trial + «معادلة المتاح» ---------- */
   await gs(() => PFT.app.store.mutate(st => { st.meta.guide = null; }));
   await gc('#modePharmacy');
   if (await gs(() => PFT.app.ui.account) !== 'A001') { await gc('[data-act="menu"][data-key="acct"]'); await gc('[data-act="switch"][data-id="A001"]'); }
@@ -472,16 +473,19 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(await gs(() => PFT.app.ui.account), 'SUP');
   assert.equal(await g.locator('.drawer .dirBtn').count(), 4, 'exactly four directive actions');
   assert.equal(await g.locator('#dirPick-REOPEN[disabled]').count(), 1, 'reopen disabled while the request is open');
-  await gc('#dirPick-EXECUTE'); await g.fill('#dirNote', 'يرجى التنفيذ اليوم'); await gc('#dirToday'); await gc('#dirSubmit');
+  await gc('#dirPick-EXECUTE');
+  assert.equal(await g.locator('#dirNote').count(), 0, 'no note field');
+  await gc('#dirDueDate'); assert.equal(await g.locator('#dirDue').count(), 1, '«قبل تاريخ» shows a date picker');
+  await gc('#dirToday'); assert.equal(await g.locator('#dirDue').count(), 0); await gc('#dirSubmit');
   assert.equal(await g.locator('.drawer .dirItem .dirChip[data-st="new"]').count(), 1, 'supervisor sees status «جديد»');
   assert.match(await guide(), new RegExp(`بدّل إلى صيدلية ${sup2.code} لترى الشريط الأحمر`));
   await g.keyboard.press('Escape'); await gc('#guideBar .gGo');
   assert.equal(await gs(() => PFT.app.ui.account), 'A' + sup2.code);
-  assert.match(await g.innerText('#dirBanner'), /توجيه من المشرف: نفذ التحويل[\s\S]*المطلوب: نهاية اليوم/);
-  assert.ok(!/وردية|بأمر المشرف/.test(await g.innerText('body')));
+  assert.match(await g.innerText('#dirBanner'), /من المشرف: تنفيذ التحويل اليوم/);
+  assert.ok(!/وردية|بأمر المشرف|توجيه/.test(await g.innerText('body')), 'no «توجيه» wording');
   assert.match(await g.innerText('#nav-directives'), /1/);
   await g.keyboard.press('Escape'); await gc('#nav-incoming');
-  assert.match(await g.locator('main tbody tr').first().innerText(), new RegExp(`${req2}[\\s\\S]*توجيه من المشرف`), 'directive transfer listed first with the badge');
+  assert.match(await g.locator('main tbody tr').first().innerText(), new RegExp(`${req2}[\\s\\S]*طلب من المشرف`), 'directive transfer listed first with the badge');
   await gc('#dbAck');
   assert.equal(await g.locator('#dirBanner').count(), 0, 'banner stays until «تم الاطلاع», then disappears');
   await gc(`[data-act="drawer"][data-id="${req2}"]`);
@@ -489,7 +493,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   assert.equal(await gs((id) => PFT.directiveStatus(PFT.app.S(), PFT.directivesOf(PFT.app.S(), id)[0]), req2), 'done');
   await g.keyboard.press('Escape'); await gc('#modeSupervisor'); await gc('#nav-directives');
   assert.ok(await g.locator('.dirChip[data-st="done"]').count() === 1, 'supervisor sees «تم التنفيذ»');
-  assert.ok(await gs((id) => PFT.timeline(PFT.app.S(), id, true).some(e => /توجيه من المشرف .*نفذ التحويل/.test(e.detail)), req2), 'logged in the transfer history with the supervisor name');
+  assert.ok(await gs((id) => PFT.timeline(PFT.app.S(), id, true).some(e => /من المشرف .*: تنفيذ التحويل اليوم/.test(e.detail)), req2), 'logged in the transfer history with the supervisor name');
   if (shots) await g.screenshot({ path: `${shots}/17-directives-supervisor.png` });
   await gc('#nav-rule');
   await gc('#tpl-idle'); assert.match(await g.innerText('.formula'), /إذا بيع الصنف/);
@@ -502,7 +506,7 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   if (shots) await g.screenshot({ path: `${shots}/18-availability-rule.png`, fullPage: true });
   await gc('#freshBtn'); await gc('#doFresh');
   assert.equal(await gs(() => PFT.app.S().directives.length), 0, 'fresh trial clears directives');
-  ok(33, 'supervisor directive: 4 actions, red banner until «تم الاطلاع», «توجيه من المشرف» badge first in Incoming, جديد ← تم الاطلاع ← تم التنفيذ, logged with name/time, in the «الآن» path; availability rule: templates, period, override, save; fresh trial clears directives');
+  ok(33, 'supervisor request: 4 actions, timing none/today/date, no note, red banner «من المشرف: تنفيذ التحويل اليوم» until «تم الاطلاع», «طلب من المشرف» badge first in Incoming, جديد ← تم الاطلاع ← تم التنفيذ, logged with name/time, in the «الآن» path; availability rule: templates, period, override, save; fresh trial clears directives');
   /* ---------- V3.2: cumulative totals, latest status, reservation, undo/cancel before TO ---------- */
   const v = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
   v.on('pageerror', e => errors.push('v32 ' + e.message));
@@ -513,7 +517,6 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await vc('#nav-transfers'); await vc('tr[data-key="t-TR-000122"]'); await vc('[data-act="drawer"][data-id="TR-000122"]:not([data-focus])');
   assert.match(await v.innerText('.drawer .totLine'), /مطلوب 20[\s\S]*استُلم 10 \+ 3 = 13[\s\S]*متبقي 7/, 'cumulative totals, one TO per shipment');
   assert.match(await v.innerText('.drawerHead'), /مكتمل جزئيًا/);
-  assert.ok(await v.locator('.drawer :text("أُعيد بتوجيه من المشرف")').count() >= 1, 'old rejection kept in history, marked');
   if (shots) await v.screenshot({ path: `${shots}/19-cumulative.png` });
   await v.keyboard.press('Escape');
   await vc('#nav-rule'); assert.equal(await v.locator('#ruleResH').inputValue(), '24', 'reservation hours setting, default 24');

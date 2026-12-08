@@ -1,4 +1,4 @@
-/* PROTOTYPE V3.1 — "توجيه من المشرف" (Supervisor Directive).
+/* PROTOTYPE V3.3 — «طلب من المشرف» (Supervisor request; code name "directive").
  * A directive is its own high-priority record that acts on the transfer itself (no parallel workflow):
  * the supervisor picks one of four actions, the target pharmacy acknowledges it, and its status
  * (جديد ← تم الاطلاع ← تم التنفيذ) is derived from the transfer records. Every directive is logged. */
@@ -7,12 +7,25 @@
   const PFT = root.PFT;
 
   PFT.DIRECTIVE_TYPES = Object.freeze({
-    EXECUTE: { label: 'نفذ التحويل', hint: 'تنفيذ كامل الكمية المطلوبة.' },
-    QTY: { label: 'حوّل كمية معينة', hint: 'تحدد أنت الكمية المطلوب تحويلها لكل صنف.' },
-    REOPEN: { label: 'أعد فتح الطلب', hint: 'يعود الطلب للخطوة المناسبة ليُعاد اتخاذ القرار.' },
-    CANCEL: { label: 'ألغِ الطلب', hint: 'متاح قبل تسجيل أي رقم TO.' }
+    EXECUTE: { label: 'تنفيذ التحويل', hint: 'تحويل كامل الكمية المطلوبة.' },
+    QTY: { label: 'تحويل كمية محددة', hint: 'تحدد عدد الوحدات لكل صنف.' },
+    REOPEN: { label: 'إعادة فتح الطلب', hint: 'يعود الطلب للخطوة المناسبة ليُعاد اتخاذ القرار.' },
+    CANCEL: { label: 'إلغاء الطلب', hint: 'متاح قبل تسجيل أي رقم TO.' }
   });
-  PFT.DIRECTIVE_STATUS = Object.freeze({ new: 'جديد', seen: 'تم الاطلاع', done: 'تم التنفيذ', superseded: 'استُبدل بتوجيه أحدث' });
+  PFT.DIRECTIVE_STATUS = Object.freeze({ new: 'جديد', seen: 'تم الاطلاع', done: 'تم التنفيذ', superseded: 'استُبدل بطلب أحدث' });
+
+  /** V3.3 wording: a supervisor request is just the action plus its timing, e.g. «تنفيذ التحويل اليوم». */
+  const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  PFT.arDate = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return `${d} ${MONTHS[m - 1]}`; };
+  PFT.dueWords = (due, issuedDay, today) => (!due ? '' : due === today ? 'اليوم' : due === issuedDay ? 'يوم ' + PFT.arDate(due) : 'قبل نهاية ' + PFT.arDate(due));
+  PFT.unitsWord = (n) => (n >= 3 && n <= 10 ? 'وحدات' : 'وحدة');
+  PFT.directiveText = (d, today) => {
+    const n = PFT.sum(d.lines || [], x => x.qty);
+    const base = d.type === 'QTY' ? `تحويل ${n} ${PFT.unitsWord(n)}` : PFT.DIRECTIVE_TYPES[d.type].label;
+    const when = d.type === 'CANCEL' ? '' : PFT.dueWords(d.due, String(d.at).slice(0, 10), today || String(d.at).slice(0, 10));
+    return when ? base + ' ' + when : base;
+  };
+  PFT.SUP_PREFIX = 'من المشرف: ';
 
   const gapOf = (state, req, l) => PFT.lineGap(state, req, l);
   const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T00:00:00Z'));
@@ -24,7 +37,7 @@
     Object.keys(byCode).forEach(code => {
       const own = PFT.sum(req.lines.filter(l => l.code === code), l => PFT.lineMetrics(state, req, l).remaining);
       const c = PFT.policyCalc(state, req.toId, code, { exceptRequestId: req.id });
-      if (byCode[code] + own > c.effective) PFT.fail('OVER_STOCK', `${PFT.itemName(state, code)}: المتاح فعلياً في الصيدلية ${Math.max(0, c.effective - own)} فقط. استخدم «حوّل كمية معينة» بكمية أقل.`, 'lines');
+      if (byCode[code] + own > c.effective) PFT.fail('OVER_STOCK', `${PFT.itemName(state, code)}: المتاح فعلياً في الصيدلية ${Math.max(0, c.effective - own)} فقط. استخدم «تحويل كمية محددة» بكمية أقل.`, 'lines');
     });
   }
 
@@ -55,17 +68,16 @@
     .slice().sort((a, b) => (a.at < b.at ? 1 : -1));
   PFT.unseenDirectives = (state, pharmacyId) => PFT.directivesFor(state, { pharmacyId }).filter(d => !d.supersededBy && PFT.directiveStatus(state, d) === 'new');
 
-  PFT.issueDirective = (state, ctx, { requestId, type, note, due, lines }) => {
+  PFT.issueDirective = (state, ctx, { requestId, type, due, lines }) => {
     const req = PFT.findRequest(state, requestId);
     const sup = PFT.requireSupervisor(state, ctx, req.regionId);
-    const def = PFT.DIRECTIVE_TYPES[type] || PFT.fail('BAD_TYPE', 'اختر نوع التوجيه.', 'type');
-    const text = String(note || '').trim().slice(0, 500);
+    const def = PFT.DIRECTIVE_TYPES[type] || PFT.fail('BAD_TYPE', 'اختر الطلب المطلوب من الصيدلية.', 'type');
     const dueDate = String(due || '').trim();
-    if (dueDate && (!isDate(dueDate) || dueDate < ctx.now.slice(0, 10))) PFT.fail('BAD_DUE', 'تاريخ التنفيذ يجب أن يكون اليوم أو بعده.', 'due');
+    if (dueDate && (!isDate(dueDate) || dueDate < ctx.now.slice(0, 10))) PFT.fail('BAD_DUE', 'اختر تاريخاً اليوم أو بعده.', 'due');
     const t = PFT.requestTotals(state, req);
     const pending = req.lines.some(l => l.decision === 'pending');
-    if (req.cancelled && type !== 'REOPEN') PFT.fail('CANCELLED', 'الطلب ملغي. يمكنك فقط «أعد فتح الطلب».', 'type');
-    const d = { id: PFT.nextId(state, 'directive', 'DR-', 5), requestId, type, lines: [], note: text, due: dueDate || null, at: ctx.now, by: ctx.accountId, byLabel: sup.operator || sup.label, targetId: req.toId, seenAt: null, seenBy: null, effect: '' };
+    if (req.cancelled && type !== 'REOPEN') PFT.fail('CANCELLED', 'الطلب ملغي. يمكنك فقط «إعادة فتح الطلب».', 'type');
+    const d = { id: PFT.nextId(state, 'directive', 'DR-', 5), requestId, type, lines: [], due: type === 'CANCEL' ? null : (dueDate || null), at: ctx.now, by: ctx.accountId, byLabel: sup.operator || sup.label, targetId: req.toId, seenAt: null, seenBy: null, effect: '' };
 
     if (type === 'EXECUTE') {
       if (pending) d.effect = 'على الصيدلية المحوِّلة تحويل كامل الكمية المطلوبة.';
@@ -96,7 +108,7 @@
       } else checkStock(state, req, adds);
       adds.forEach(a => a.line.revisions.push({ directiveId: d.id, qty: a.qty, at: ctx.now, source: 'directive' }));
       d.lines = chosen;
-      d.effect = pending ? 'الكميات الموجهة معبأة مسبقاً في شاشة قرار الصيدلية.' : 'الكميات الموجهة معتمدة وبانتظار رقم TO.';
+      d.effect = pending ? 'الكميات المطلوبة من المشرف معبأة مسبقاً في شاشة قرار الصيدلية.' : 'الكميات المطلوبة من المشرف معتمدة وبانتظار رقم TO.';
     } else if (type === 'REOPEN') {
       if (req.cancelled) {
         req.cancelHistory = (req.cancelHistory || []).concat([req.cancelled]);
@@ -123,8 +135,8 @@
         d.effect = 'عاد الطلب إلى خطوة «تحويل»: الكمية غير المحوَّلة مفتوحة من جديد بانتظار رقم TO.';
       }
     } else if (type === 'CANCEL') {
-      if (t.shipments.length) PFT.fail('HAS_TO', 'تم تسجيل رقم TO على هذا الطلب؛ لا يمكن إلغاؤه. استخدم «حوّل كمية معينة» أو أغلق المتبقي.', 'type');
-      req.cancelled = { at: ctx.now, by: ctx.accountId, reason: 'SUPERVISOR', note: text };
+      if (t.shipments.length) PFT.fail('HAS_TO', 'تم تسجيل رقم TO على هذا الطلب؛ لا يمكن إلغاؤه. استخدم «تحويل كمية محددة» أو أغلق المتبقي.', 'type');
+      req.cancelled = { at: ctx.now, by: ctx.accountId, reason: 'SUPERVISOR', note: '' };
       d.effect = 'تم إلغاء الطلب بقرار من المشرف.';
     }
 
@@ -133,20 +145,21 @@
     (state.directives || (state.directives = [])).forEach(x => { if (x.requestId === requestId && !x.supersededBy && PFT.directiveStatus(state, x) !== 'done') x.supersededBy = d.id; });
     state.directives.push(d);
     const qtyText = d.lines.length ? ` (${d.lines.map(x => `${PFT.itemName(state, req.lines.find(l => l.id === x.lineId).code)}: ${x.qty}`).join('، ')})` : '';
-    PFT.audit(state, ctx, { requestId, directiveId: d.id, type: 'DIRECTIVE', detail: `توجيه من المشرف ${d.byLabel}: ${def.label}${qtyText}${d.due ? ` — المطلوب: ${d.due === ctx.now.slice(0, 10) ? 'نهاية اليوم' : d.due}` : ''}${text ? ` — ${text.replace(/[.。]+$/, '')}` : ''}. ${d.effect}` });
+    const words = PFT.directiveText(d, ctx.now.slice(0, 10));
+    PFT.audit(state, ctx, { requestId, directiveId: d.id, type: 'DIRECTIVE', detail: `من المشرف ${d.byLabel}: ${words}${qtyText}. ${d.effect}` });
     const to = [PFT.accountForPharmacy(state, req.toId)];
     if (type === 'CANCEL' || type === 'REOPEN') to.push(PFT.accountForPharmacy(state, req.fromId));
-    PFT.notify(state, ctx, to, { type: 'DIRECTIVE', priority: 'high', requestId, directiveId: d.id, title: 'توجيه من المشرف: ' + def.label, body: `${requestId}${text ? ': ' + text : ''}${d.due ? ` — المطلوب: ${d.due === ctx.now.slice(0, 10) ? 'نهاية اليوم' : d.due}` : ''}` });
+    PFT.notify(state, ctx, to, { type: 'DIRECTIVE', priority: 'high', requestId, directiveId: d.id, title: PFT.SUP_PREFIX + words, body: `${requestId}${qtyText}` });
     return d;
   };
 
   /** The target pharmacy confirms it has read the directive ("تم الاطلاع"). */
   PFT.ackDirective = (state, ctx, { directiveId }) => {
-    const d = (state.directives || []).find(x => x.id === directiveId) || PFT.fail('NOT_FOUND', 'التوجيه غير موجود.');
+    const d = (state.directives || []).find(x => x.id === directiveId) || PFT.fail('NOT_FOUND', 'طلب المشرف غير موجود.');
     PFT.requirePharmacy(state, ctx, d.targetId);
     if (d.seenAt) return d;
     d.seenAt = ctx.now; d.seenBy = ctx.accountId;
-    PFT.audit(state, ctx, { requestId: d.requestId, directiveId: d.id, type: 'DIRECTIVE_SEEN', detail: `اطلعت الصيدلية ${PFT.pLabel(state, d.targetId)} على توجيه المشرف «${PFT.DIRECTIVE_TYPES[d.type].label}».` });
+    PFT.audit(state, ctx, { requestId: d.requestId, directiveId: d.id, type: 'DIRECTIVE_SEEN', detail: `اطلعت الصيدلية ${PFT.pLabel(state, d.targetId)} على طلب المشرف «${PFT.directiveText(d)}».` });
     return d;
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

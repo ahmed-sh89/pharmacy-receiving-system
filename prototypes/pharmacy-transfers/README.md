@@ -35,8 +35,8 @@ Top switch: **Pharmacy** (blue) / **Supervisor** (navy). Direct links: `<preview
    - The banner switches to the supplying pharmacy, which reviews, reduces or rejects (with a reason) and enters a TO (e.g. `TO-000570001`).
    - Back at صيدلية 001: «استلمت كل الكمية» or «استلمت كمية مختلفة».
    - Finally the supervisor sees the completed journey.
-3. **Supervisor**: Overview, Transfers («استلام أقل بـ n» marks, «توجيه من المشرف», cumulative totals line), Pharmacies, **توجيهات المشرف** (جديد ← تم الاطلاع ← تم التنفيذ), **أثر التحويلات** (simulated sold-after-receipt, idle transfers, utilization, repeated shortages), Bulk Transfer, **معادلة المتاح** (templates, parameters, per-item breakdown, manual override; illustrative assumption), Data Management.
-   - The seeded demo opens صيدلية 001 with a red directive banner on TR-000124.
+3. **Supervisor**: Overview, Transfers («استلام أقل بـ n» marks, «طلب من المشرف», cumulative totals line), Pharmacies, **طلبات المشرف** (جديد ← تم الاطلاع ← تم التنفيذ), **أثر التحويلات** (simulated sold-after-receipt, idle transfers, utilization, repeated shortages), Bulk Transfer, **معادلة المتاح** (templates, parameters, per-item breakdown, manual override; illustrative assumption), Data Management.
+   - The seeded demo has no supervisor requests, so there is no red banner on first entry; it appears when a request is sent during the demo.
 4. The reset icon restores the full fictional demo data set (17 requests).
 
 ## Removing the prototype

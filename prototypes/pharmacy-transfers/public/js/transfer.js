@@ -193,7 +193,7 @@
   PFT.cancelRequest = (state, ctx, { requestId, reason, note }) => {
     const req = PFT.findRequest(state, requestId);
     PFT.requirePharmacy(state, ctx, req.fromId);
-    if (req.origin === 'bulk') PFT.fail('BULK_REQUEST', 'هذا التحويل بتوجيه من المشرف ولا يمكن إلغاؤه من الصيدلية.');
+    if (req.origin === 'bulk') PFT.fail('BULK_REQUEST', 'هذا التحويل بطلب من المشرف ولا يمكن إلغاؤه من الصيدلية.');
     if (req.cancelled) PFT.fail('ALREADY_CANCELLED', 'تم إلغاء الطلب مسبقاً.');
     if (req.respondedAt) PFT.fail('ALREADY_RESPONDED', 'ردت الصيدلية المحوِّلة على الطلب، ولا يمكن إلغاؤه الآن.');
     const r = PFT.checkReason(PFT.CANCEL_REASONS.filter(x => !x.supervisorOnly), reason, note, 'للإلغاء', 'cancel');

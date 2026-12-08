@@ -37,7 +37,7 @@
     const list = PFT.unseenDirectives(S(), myPid());
     if (!list.length) return '';
     const d = list[list.length - 1], def = PFT.DIRECTIVE_TYPES[d.type];
-    return `<div class="dirBanner" id="dirBanner" role="alert">${I('gavel')}<div class="grow dbText" dir="rtl" lang="ar"><b>توجيه من المشرف: ${esc(def.label)}</b> — <bdi dir="ltr">${esc(d.requestId)}</bdi>${d.note ? ` · ${esc(d.note)}` : ''}${d.due ? ` · ${esc(K.dueText(d.due))}` : ''}${list.length > 1 ? ` <span class="dbMore">(+${list.length - 1} توجيه آخر)</span>` : ''}</div>
+    return `<div class="dirBanner" id="dirBanner" role="alert">${I('gavel')}<div class="grow dbText" dir="rtl" lang="ar"><b>${esc(PFT.SUP_PREFIX + PFT.directiveText(d, X.now().slice(0, 10)))}</b> — <bdi dir="ltr">${esc(d.requestId)}</bdi>${list.length > 1 ? ` <span class="dbMore">(+${list.length - 1} طلب آخر)</span>` : ''}</div>
       <button type="button" class="btn sm dbOpen" data-act="dirOpen" data-req="${esc(d.requestId)}"><span class="btnAr">افتح الطلب</span></button><button type="button" class="btn sm dbAck" data-act="ackDir" data-id="${d.id}" id="dbAck"><span class="btnAr">تم الاطلاع</span></button></div>`;
   }
 
@@ -58,14 +58,14 @@
     // V3.1 path: a supervisor directive sent on the trial request.
     const gd = s.meta.guideDirective && (s.directives || []).find(d => d.id === s.meta.guideDirective && d.requestId === g.id);
     if (gd && PFT.directiveStatus(s, gd) === 'new') return a.id === supAcc
-      ? bar(null, `الآن: وصلك «توجيه من المشرف» (الشريط الأحمر أعلاه). اضغط «تم الاطلاع»${gd.type === 'CANCEL' ? '' : '، ثم نفّذ الطلب'}.`, go('افتح الطلب', { view: 'incoming', req: g.id, focus: 'directive' }))
-      : bar(null, `تم إرسال التوجيه «${PFT.DIRECTIVE_TYPES[gd.type].label}». الآن: بدّل إلى صيدلية ${sup.code} لترى الشريط الأحمر.`, go(`بدّل إلى صيدلية ${sup.code}`, { acc: supAcc, view: 'incoming', req: g.id, focus: 'directive' }));
-    if (g.cancelled) return bar(null, g.cancelled.reason === 'SUPERVISOR' ? `ألغى المشرف الطلب ${g.id}. تابع حالة التوجيه في «توجيهات المشرف».` : `تم إلغاء الطلب ${g.id}. يمكنك بدء طلب جديد أو «ابدأ تجربة جديدة».`, a.id === 'SUP' ? go('توجيهات المشرف', { view: 'directives' }) : '');
+      ? bar(null, `الآن: وصلك «طلب من المشرف» (الشريط الأحمر أعلاه). اضغط «تم الاطلاع»${gd.type === 'CANCEL' ? '' : '، ثم نفّذ الطلب'}.`, go('افتح الطلب', { view: 'incoming', req: g.id, focus: 'directive' }))
+      : bar(null, `تم إرسال «${PFT.directiveText(gd, X.now().slice(0, 10))}» للصيدلية. الآن: بدّل إلى صيدلية ${sup.code} لترى الشريط الأحمر.`, go(`بدّل إلى صيدلية ${sup.code}`, { acc: supAcc, view: 'incoming', req: g.id, focus: 'directive' }));
+    if (g.cancelled) return bar(null, g.cancelled.reason === 'SUPERVISOR' ? `ألغى المشرف الطلب ${g.id}. تابع الحالة في «طلبات المشرف».` : `تم إلغاء الطلب ${g.id}. يمكنك بدء طلب جديد أو «ابدأ تجربة جديدة».`, a.id === 'SUP' ? go('طلبات المشرف', { view: 'directives' }) : '');
     if (g.lines.some(l => l.decision === 'pending')) return a.id === supAcc
       ? bar(2, `الآن: أنت الصيدلية المحوِّلة. راجع الطلب ${g.id}: اترك الكمية أو خفّضها أو ارفض مع السبب، ثم سجّل رقم TO.`, go('افتح الطلب', { view: 'incoming', req: g.id }))
       : a.id === 'SUP' && !gd
-        ? bar(2, `الطلب ${g.id} بانتظار صيدلية ${sup.code}. جرّب «توجيه من المشرف»: افتح الطلب واختر مثلاً «نفذ التحويل» أو «حوّل كمية معينة».`, go('افتح الطلب', { view: 'transfers', req: g.id, focus: 'directive' }))
-        : bar(2, `تم إرسال ${g.id}. الآن: بدّل إلى صيدلية ${sup.code} لمراجعة الطلب وتسجيل رقم TO.`, go(`بدّل إلى صيدلية ${sup.code}`, { acc: supAcc, view: 'incoming', req: g.id }) + (gd ? '' : go('أو جرّب توجيه المشرف', { acc: 'SUP', view: 'transfers', req: g.id, focus: 'directive' }).replace('btn sm primary gGo', 'btn sm ghost gGo gAlt')));
+        ? bar(2, `الطلب ${g.id} بانتظار صيدلية ${sup.code}. جرّب «طلب من المشرف»: افتح الطلب واختر مثلاً «تنفيذ التحويل» أو «تحويل كمية محددة» مع الموعد.`, go('افتح الطلب', { view: 'transfers', req: g.id, focus: 'directive' }))
+        : bar(2, `تم إرسال ${g.id}. الآن: بدّل إلى صيدلية ${sup.code} لمراجعة الطلب وتسجيل رقم TO.`, go(`بدّل إلى صيدلية ${sup.code}`, { acc: supAcc, view: 'incoming', req: g.id }) + (gd ? '' : go('أو جرّب طلب المشرف', { acc: 'SUP', view: 'transfers', req: g.id, focus: 'directive' }).replace('btn sm primary gGo', 'btn sm ghost gGo gAlt')));
     if (row.receiveAction) return a.id === reqAcc
       ? bar(3, `الآن: وصلت الأصناف؟ افتح الطلب ${g.id} واضغط «استلمت كل الكمية» أو «استلمت كمية مختلفة».`, go('افتح الطلب', { view: 'outgoing', req: g.id, focus: 'receive' }))
       : bar(3, `تم التحويل برقم ${row.tos.join('، ')}. الآن: بدّل إلى صيدلية ${req.code} لتأكيد الاستلام.`, go(`بدّل إلى صيدلية ${req.code}`, { acc: reqAcc, view: 'outgoing', req: g.id, focus: 'receive' }));
@@ -74,7 +74,7 @@
       : bar(2, `بقيت كمية مؤجلة في ${g.id}. بدّل إلى صيدلية ${sup.code} لتحويلها.`, go(`بدّل إلى صيدلية ${sup.code}`, { acc: supAcc, view: 'incoming', req: g.id }));
     const rejected = row.status === 'Rejected';
     return a.id === 'SUP'
-      ? bar(null, (rejected ? `اكتملت الرحلة: الطلب ${g.id} مرفوض مع السبب. يمكنك «أعد فتح الطلب» من قسم «توجيه من المشرف».` : `اكتملت الرحلة: ${g.id} من طلب إلى استلام. الأثر (هل بيعت الكمية؟) يظهر في «أثر التحويلات» بعد 14 يوماً.`) + (gd ? ' حالة التوجيه في «توجيهات المشرف».' : ''), go('افتح الطلب', { view: 'transfers', req: g.id, focus: rejected ? 'directive' : '' }))
+      ? bar(null, (rejected ? `اكتملت الرحلة: الطلب ${g.id} مرفوض مع السبب. يمكنك «إعادة فتح الطلب» من قسم «طلب من المشرف».` : `اكتملت الرحلة: ${g.id} من طلب إلى استلام. الأثر (هل بيعت الكمية؟) يظهر في «أثر التحويلات» بعد 14 يوماً.`) + (gd ? ' الحالة في «طلبات المشرف».' : ''), go('افتح الطلب', { view: 'transfers', req: g.id, focus: rejected ? 'directive' : '' }))
       : bar(4, rejected ? `الطلب ${g.id} مرفوض. الآن: بدّل إلى شاشة المشرف لرؤية السبب والمسار.` : `تم الاستلام. الآن: بدّل إلى شاشة المشرف لرؤية مسار الطلب وأي فرق في الكمية.`, go('بدّل إلى شاشة المشرف', { acc: 'SUP', view: 'transfers', req: g.id }));
   }
 
@@ -96,10 +96,10 @@
     const item = (key, icon, label, count, tone) => `<button type="button" class="navItem ${v === key ? 'on' : ''}" data-act="nav" data-key="${key}" id="nav-${key}">${I(icon)}<span class="grow navLab">${K.arOf(label) ? `<span class="navAr" dir="rtl" lang="ar">${K.arOf(label)}</span><small class="navEn">${label}</small>` : label}</span>${count ? `<span class="navCount t-${tone || 'blue'}" data-count="nav-${key}">${count}</span>` : ''}</button>`;
     let html;
     if (isSup()) {
-      html = `<h5>Supervisor</h5>${item('overview', 'grid', 'Overview')}${item('transfers', 'list', 'Transfers')}${item('pharmacies', 'building', 'Pharmacies')}${item('directives', 'gavel', 'Supervisor Directives', PFT.directivesFor(s, { regionId: me().regionId }).filter(d => PFT.directiveStatus(s, d) === 'new').length, 'red')}${item('benefit', 'pulse', 'Transfer Benefit')}${item('bulk', 'layers', 'Bulk Transfer')}${item('rule', 'sliders', 'Availability Rule')}${item('data', 'db', 'Data Management', PFT.isStale(s, X.now()) ? '!' : '', 'red')}`;
+      html = `<h5>Supervisor</h5>${item('overview', 'grid', 'Overview')}${item('transfers', 'list', 'Transfers')}${item('pharmacies', 'building', 'Pharmacies')}${item('directives', 'gavel', 'Supervisor Requests', PFT.directivesFor(s, { regionId: me().regionId }).filter(d => PFT.directiveStatus(s, d) === 'new').length, 'red')}${item('benefit', 'pulse', 'Transfer Benefit')}${item('bulk', 'layers', 'Bulk Transfer')}${item('rule', 'sliders', 'Availability Rule')}${item('data', 'db', 'Data Management', PFT.isStale(s, X.now()) ? '!' : '', 'red')}`;
     } else {
       const c = PFT.counters(s, ui.account);
-      html = `<h5>Pharmacy Transfers</h5>${item('find', 'search', 'Find Stock')}${item('cart', 'cart', 'Transfer Cart', c.cart, 'blue')}${item('incoming', 'inbox', 'Incoming Transfers', c.incoming, 'amber')}${item('outgoing', 'send', 'Outgoing Transfers', c.outgoing, 'teal')}${item('directives', 'gavel', 'Supervisor Directives', c.directives, 'red')}${item('history', 'history', 'Transfer History')}`;
+      html = `<h5>Pharmacy Transfers</h5>${item('find', 'search', 'Find Stock')}${item('cart', 'cart', 'Transfer Cart', c.cart, 'blue')}${item('incoming', 'inbox', 'Incoming Transfers', c.incoming, 'amber')}${item('outgoing', 'send', 'Outgoing Transfers', c.outgoing, 'teal')}${item('directives', 'gavel', 'Supervisor Requests', c.directives, 'red')}${item('history', 'history', 'Transfer History')}`;
     }
     const st = PFT.isStale(s, X.now());
     return `${ui.navOpen ? '<div class="navScrim" data-act="navToggle"></div>' : ''}<nav class="side ${ui.navOpen ? 'open' : ''}" aria-label="Transfers navigation">${html}<button type="button" class="btn sm freshBtn sideFresh" data-act="modal" data-key="fresh">${I('reset')}<span class="btnAr">ابدأ تجربة جديدة</span></button><div class="sideFoot ar"><strong>منطقة تجريبية</strong><span>الرصيد: ${K.fmtShort(s.stockData.snapshotAt)}${st ? ' · <b class="negTxt">قديم</b>' : ''}</span><span>المعادلة: ${esc((PFT.TEMPLATES[s.policy.template] || PFT.TEMPLATES.sales).label)} · ${s.policy.periodDays || s.salesData.period.days} يوماً</span><span>التغطية: ${s.policy.coverDays} يوماً · حد أدنى ${s.policy.minUnits}</span></div></nav>`;

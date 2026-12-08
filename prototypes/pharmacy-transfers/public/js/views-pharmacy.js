@@ -223,8 +223,8 @@
     const s = S();
     return `<table class="tbl inner"><thead><tr><th>Item Code</th><th>Item Name</th><th class="num">Requested</th><th class="num">Approved</th><th class="num">Transferred</th><th class="num">Received</th><th class="num">Remaining Qty</th><th class="num">Rejected</th><th>Reason</th></tr></thead><tbody>
       ${r.req.lines.map(l => { const m = PFT.lineMetrics(s, r.req, l); const reopened = (l.revisions || []).some(x => x.source === 'directive'); const left = Math.max(0, l.requested - m.received - m.inTransit);
-        const reason = reopened && l.reason ? `<s class="faint">${K.reasonText(l.reason, l.note)}</s> <span class="chip c-red soft ar">أُعيد بتوجيه من المشرف</span>` : l.reason ? K.reasonText(l.reason, l.note) : (l.close ? K.reasonText(l.close.reason, l.close.note) : (m.remaining ? `<span class="chip c-amber soft ar">${m.remaining} للتحويل لاحقاً</span>` : ''));
-        const extra = m.instructed && !reopened ? ` <span class="chip c-purple soft ar">+${m.instructed} بتوجيه المشرف</span>` : '';
+        const reason = reopened && l.reason ? `<s class="faint">${K.reasonText(l.reason, l.note)}</s> <span class="chip c-red soft ar">أُعيد بطلب من المشرف</span>` : l.reason ? K.reasonText(l.reason, l.note) : (l.close ? K.reasonText(l.close.reason, l.close.note) : (m.remaining ? `<span class="chip c-amber soft ar">${m.remaining} للتحويل لاحقاً</span>` : ''));
+        const extra = m.instructed && !reopened ? ` <span class="chip c-purple soft ar">+${m.instructed} بطلب المشرف</span>` : '';
         return `<tr><td class="mono"><bdi dir="ltr">${l.code}</bdi></td><td>${esc(PFT.itemName(s, l.code))}</td><td class="num">${l.requested}</td><td class="num">${r.req.respondedAt ? m.approved : '—'}</td><td class="num">${m.shipped}</td><td class="num">${m.received}</td><td class="num ${left ? 'warnTxt' : ''}">${left}</td><td class="num ${m.rejected ? 'neg' : ''}">${r.req.respondedAt ? m.rejected : '—'}</td><td>${(reason || '<span class="faint">—</span>') + extra}</td></tr>`; }).join('')}</tbody></table>`;
   };
 

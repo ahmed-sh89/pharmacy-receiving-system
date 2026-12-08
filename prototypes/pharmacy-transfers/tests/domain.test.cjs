@@ -44,7 +44,7 @@ test('01 seed is coherent: statuses, KPIs, bulk batch and next references', () =
   assert.equal(s().bulks[0].id, 'BT-00001');
   assert.equal(s().bulks[0].requestIds.length, 4, 'one request per source/destination pair');
   assert.equal(s().meta.seq.request, 132);
-  assert.deepEqual(P.counters(s(), 'A001'), { cart: 0, incoming: 1, outgoing: 2, directives: 1 });
+  assert.deepEqual(P.counters(s(), 'A001'), { cart: 0, incoming: 1, outgoing: 2, directives: 0 });
   assert.ok(s().pharmacies.every((p, i) => p.code === String(i + 1).padStart(3, '0') && p.name === 'صيدلية ' + p.code) && s().pharmacies.length === 10, 'pharmacies are صيدلية 001…010');
   assert.ok(!/HHP/.test(JSON.stringify(s())), 'no real company codes');
   assert.ok(s().shipments.every(sh => /^TO-\d+$/.test(sh.to)), 'TO Number references only');
@@ -256,8 +256,8 @@ test('13b benefit measurement: 14/30-day classes, utilization, coverage warning,
 
 test('13c supervisor directives: 4 actions, acknowledgement, derived status, history, supersede, reset', () => {
   const h = harness();
-  // Seeded: one acknowledged and one new directive on pharmacy 001.
-  assert.equal(P.unseenDirectives(h.s(), 'P001').length, 1);
+  // V3.3: the seed has no supervisor requests, so no red banner on first entry.
+  assert.equal(P.unseenDirectives(h.s(), 'P001').length, 0);
   const b = newRequest(h, 'Brufen', 3);
   const lid = req(h.s(), b.id).lines[0].id;
   fails(() => h.run('A001', 'issueDirective', { requestId: b.id, type: 'EXECUTE' }), 'FORBIDDEN');
@@ -269,6 +269,14 @@ test('13c supervisor directives: 4 actions, acknowledgement, derived status, his
   assert.equal(req(h.s(), b.id).lines[0].decision, 'pending');
   const n = h.s().notifications.filter(x => x.type === 'DIRECTIVE' && x.directiveId === d1.id);
   assert.equal(n.length, 1); assert.equal(n[0].priority, 'high'); assert.equal(n[0].to, b.supAcc);
+  // V3.3 wording: action + timing only, no free-text note.
+  assert.equal(n[0].title, 'من المشرف: تحويل 2 وحدة');
+  assert.ok(!('note' in d1), 'no justification text is stored');
+  const today = h.now().slice(0, 10), later = new Date(Date.parse(today) + 5 * 86400000).toISOString().slice(0, 10);
+  assert.equal(P.directiveText({ type: 'EXECUTE', lines: [], due: today, at: today + 'T09:00:00Z' }, today), 'تنفيذ التحويل اليوم');
+  assert.equal(P.directiveText({ type: 'EXECUTE', lines: [], due: null, at: today + 'T09:00:00Z' }, today), 'تنفيذ التحويل');
+  assert.equal(P.directiveText({ type: 'QTY', lines: [{ qty: 3 }], due: later, at: today + 'T09:00:00Z' }, today), 'تحويل 3 وحدات قبل نهاية ' + P.arDate(later));
+  assert.equal(P.arDate('2026-12-12'), '12 ديسمبر');
   fails(() => h.run('A001', 'ackDirective', { directiveId: d1.id }), 'FORBIDDEN');
   h.run(b.supAcc, 'ackDirective', { directiveId: d1.id });
   assert.equal(P.directiveStatus(h.s(), P.directivesOf(h.s(), b.id)[0]), 'seen');
@@ -303,10 +311,10 @@ test('13c supervisor directives: 4 actions, acknowledgement, derived status, his
   assert.ok(req(h.s(), r.id).lines.every(l => l.decision === 'pending' && l.history.length === 1));
   // Every directive is in the history with the supervisor's name.
   const log = h.s().audit.filter(a => a.type === 'DIRECTIVE' && a.requestId === r.id);
-  assert.equal(log.length, 1); assert.ok(log[0].detail.includes('أعد فتح الطلب')); assert.ok(log[0].operator);
+  assert.equal(log.length, 1); assert.ok(log[0].detail.includes('من المشرف') && log[0].detail.includes('إعادة فتح الطلب')); assert.ok(log[0].operator);
   // Reset and fresh trial clear directives.
   h.store.freshTrial(); assert.equal(h.s().directives.length, 0);
-  h.store.reset(); assert.equal(h.s().directives.length, 3);
+  h.store.reset(); assert.equal(h.s().directives.length, 0);
 });
 
 test('13d availability rule: templates, sales period, per-category coverage, manual override, breakdown', () => {
