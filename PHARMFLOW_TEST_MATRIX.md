@@ -1,3 +1,17 @@
+## Receiving Delta V4 — READY FOR TEST (Staging) — 8 December 2026
+
+| Check | Result |
+|---|---|
+| SQL contract in PGlite (`tests/receiving-delta-v4-database.test.cjs`): scope, normalization, closed orders excluded, pagination, safe_cursor, late commit, additive-only | PASS 5/5 |
+| Client reader (`tests/receiving-delta-v4-client.test.cjs`): 1,000-row pages, one rebuild, delta resume, late commit after 3 and 10 minutes behind more than one page, order activation and mid-pass scope change, lagging local manifest, V3 fallback (PGRST202, horizon), fail-closed errors, account switch, two-device convergence with activation and closure, V3/V4 quantity equivalence, allowlist and `?v=` | PASS 16/16 |
+| Existing startup/hydration suites (V3 fallback pinned) | PASS |
+| Full suite | Same failures as `main` before the change (all pre-existing, unrelated) plus none new after the release-manifest update |
+| Staging RPC: V4 vs V3 on the real Staging ledger (pharmacy 1111) | 11 = 11 orderless rows; 0 missing, 0 extra, 0 field differences; pages 4+4+3 = 11 distinct |
+| Staging isolation | own pharmacy allowed; other pharmacy, expired token, unknown session denied (42501); anon has no EXECUTE |
+| Performance (read-only EXPLAIN on Production data) | 112 ms first load, about 2 ms delta (V3 path: 27 requests, about 12 s) |
+| No database writes for testing | Confirmed: all Staging checks ran in rolled-back transactions; no ledger test rows |
+| Owner UI test on Preview https://pharmflow-test-git-claude-project-thread-vu9x5j-fhyh2xtskz-3504.vercel.app | PENDING |
+
 ## Staging functional sync — USER VERIFIED / DONE (tested scope) — 6 December 2026
 
 | Check | Result |

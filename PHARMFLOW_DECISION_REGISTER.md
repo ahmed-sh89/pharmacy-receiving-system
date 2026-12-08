@@ -7,6 +7,13 @@
 5. Compatibility cloud snapshot writes require a changed workspace signature.
 6. Immediate transaction writes and Active Order structural writes remain unchanged.
 
+## 2026-12-08 — Receiving Delta V4 (owner approved «موافق staging»)
+
+1. Startup loads only current-workspace ledger rows: orders in the Active Order Manifest (computed server-side, normalized like `normalizeOrderNumber`) plus every orderless/Unassigned row with no time limit. Closed-order history stays in the table and in Archive/History screens.
+2. V4 is a new, separate read RPC. V3 stays unchanged and is the automatic fallback.
+3. Resume uses `safe_cursor` = min(pass horizon from in-progress transactions, last keyset). Re-read rows are deduplicated by `transaction_id`. The function fails closed when the horizon cannot be seen.
+4. No historical data is deleted, moved or rewritten. TO-000555528 gets no special handling.
+
 ## 2026-10-13 — Expiry Scan Round 1 and deferred Inventory filter
 
 Approved Scan presentation replaces five cards with only current authenticated session Items Scanned and Total Quantity in a compact header; underlying definitions are unchanged. Session receipt rows remain individual captures, displaying only their actual persisted serial. No multi-serial inference, quantity-based serial count or schema change.

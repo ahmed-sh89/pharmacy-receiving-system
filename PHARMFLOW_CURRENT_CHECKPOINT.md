@@ -1,4 +1,15 @@
-# PharmFlow current checkpoint — 6 December 2026
+# PharmFlow current checkpoint — 8 December 2026
+
+## Receiving Delta V4 (fast startup) — READY FOR TEST on Staging — 8 December 2026
+
+- **Root cause (verified read-only on Production):** startup downloaded the whole receiving ledger (13,467 rows, about 11 MB, 27 sequential 500-row V3 pages, about 12 s) before removing the loading screen.
+- **Fix:** new additive read RPC `list_pharmflow_workspace_transactions_delta_v4` (migration `supabase/migrations/20261209000000_receiving_workspace_delta_v4.sql`). It returns only rows of orders in the Active Order Manifest plus every orderless/Unassigned row (no time limit), in 1,000-row keyset pages, with a late-commit-safe `safe_cursor` (pg_stat_activity horizon). Root `cloud-workspace.js` uses V4 and falls back to V3 (unchanged) when V4 is missing or the horizon is unavailable. Quantities are rebuilt once per pass. A change of active orders or workspace generation restarts the pass.
+- **Production scale:** 1,364 rows / about 1.1 MB in 2 requests. Server query 112 ms cold, about 2 ms per delta (read-only EXPLAIN ANALYZE).
+- **Staging:** migration applied (entries `receiving_workspace_delta_v4`, `..._active_array`, `..._materialized_scope`; the repository file is the single final version). Preview: https://pharmflow-test-git-claude-project-thread-vu9x5j-fhyh2xtskz-3504.vercel.app (`version.json` reports Staging, branch `claude/project-thread-vu9x5j`).
+- **Not in Production.** Production migration, merge and deploy need separate owner approval. The `vite.config.js` staging-branch commit must be excluded from the Production PR.
+- TO-000555528: untouched (221 rows stay as they are); loaded only if it is in the Active Order Manifest.
+- **Status: READY FOR TEST** (owner UI test on the Preview pending).
+
 
 ## Claude engineering onboarding — 6 December 2026
 

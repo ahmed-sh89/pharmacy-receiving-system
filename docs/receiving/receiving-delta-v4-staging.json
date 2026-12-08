@@ -1,0 +1,12 @@
+{
+  "production_base": "4ac7fb58c0ffc5f0613cf21ec749dc1407f7077a",
+  "scope": "Receiving Delta V4 fast startup, Staging only (8 December 2026). vite.config.js is the Staging preview allowance and must be excluded from any Production PR.",
+  "changes": {
+    "PHARMFLOW_CHANGELOG.md": "b49830e5c325c392d13ef5a70496f5ab017743f5",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "9635fe1ab2fa8557b9e1140638a28fa084ed46cc",
+    "cloud-workspace.js": "d6abcabead26869ec9249917d5bc860e27a5fe69",
+    "index.html": "111cff2fc175a886899488877b7ec84da743c4f3",
+    "js/permissions.js": "e6e5b303654616bc0a4ee838922b955c72f687d6",
+    "vite.config.js": "01e6c4702e3c923508778d7cfee18d141c282d35"
+  }
+}

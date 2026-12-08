@@ -1,3 +1,7 @@
+## 8 December 2026 — Receiving Delta V4 fast startup (Staging only)
+
+Startup and sync read only the current workspace (active orders plus Unassigned rows) through the new read-only RPC `list_pharmflow_workspace_transactions_delta_v4`, with a safe resume cursor. V3, tables, RLS, grants and write functions are unchanged. Staging only; READY FOR TEST.
+
 ## 6 December 2026 — Staging functional sync (Staging only, no Production change)
 
 Staging Supabase now matches Production for code-relevant RPCs, RLS policies, grants and Edge Functions. The owner accepted it on Staging (ALL PASS), so it is USER VERIFIED and DONE within the tested scope. Documented legacy differences remain intentionally, and open security items are unchanged. No application, Production database or deployment change.
