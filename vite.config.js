@@ -85,7 +85,9 @@ const transferStagingPreview = process.env.VERCEL_ENV === 'preview'
   && ['feature/item-transfer-bulk-staging','fix/staging-movement-speed-refresh-20261116','fix/staging-movement-source-20261116'].includes(process.env.VERCEL_GIT_COMMIT_REF);
 const standaloneMovementStaging = process.env.VERCEL_ENV === 'preview'
   && process.env.VERCEL_GIT_COMMIT_REF === 'feature/item-movement-module-staging';
-const stagingPreview = standaloneMovementStaging || transferStagingPreview || receivingHistoryStagingPreview || pharmacyActivationStagingPreview || pharmacyAdminStagingPreview || startupStagingPreview || dutyStagingPreview || receivingAdminStagingPreview || receivingEmailStagingPreview || receivingArchiveStagingPreview || receivingKpiStagingPreview;
+const receivingDeltaV4StagingPreview = process.env.VERCEL_ENV === 'preview'
+  && process.env.VERCEL_GIT_COMMIT_REF === 'claude/project-thread-vu9x5j';
+const stagingPreview = receivingDeltaV4StagingPreview || standaloneMovementStaging || transferStagingPreview || receivingHistoryStagingPreview || pharmacyActivationStagingPreview || pharmacyAdminStagingPreview || startupStagingPreview || dutyStagingPreview || receivingAdminStagingPreview || receivingEmailStagingPreview || receivingArchiveStagingPreview || receivingKpiStagingPreview;
 const stagingRef = 'tovkcakucyagvbzvlnks';
 function startupStagingConfiguration(){
   return {
