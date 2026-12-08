@@ -176,7 +176,7 @@
     // Supervisor directives (V3.1): one already acknowledged, one new on the demo pharmacy 001.
     PFT.issueDirective(state, ctx('SUP', 16), { requestId: t123, type: 'QTY', note: 'حوّلوا 2 من Zyrtec فقط اليوم، والباقي مع التوريد القادم.', lines: [{ lineId: L(t123, 'Zyrtec'), qty: 2 }] });
     PFT.ackDirective(state, ctx('A006', 15), { directiveId: state.directives[0].id });
-    PFT.issueDirective(state, ctx('SUP', 3), { requestId: t124, type: 'EXECUTE', note: 'الصيدلية 005 تحتاج الأصناف اليوم، يرجى التنفيذ اليوم.', due: now.slice(0, 10) });
+    PFT.issueDirective(state, ctx('SUP', 3), { requestId: t124, type: 'EXECUTE', note: 'الصيدلية 005 تحتاج هذه الأصناف للمرضى اليوم.', due: now.slice(0, 10) });
 
     state.notifications.forEach(n => { if (Date.parse(n.at) < Date.parse(now) - 36 * 3600000) n.read = true; });
     return finish(state);
