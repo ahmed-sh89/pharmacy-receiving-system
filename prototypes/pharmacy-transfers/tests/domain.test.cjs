@@ -40,11 +40,11 @@ function newRequest(h, name, qty) {
 test('01 seed is coherent: statuses, KPIs, bulk batch and next references', () => {
   const { s, now } = harness();
   const rows = P.visibleRequests(s(), 'SUP').map(r => P.requestRow(s(), r));
-  assert.deepEqual(P.supervisorKpis(rows), { total: 17, pending: 5, delivery: 2, completed: 7, rejected: 2, cancelled: 1, active: 9 });
+  assert.deepEqual(P.supervisorKpis(rows), { total: 17, pending: 4, delivery: 2, completed: 8, rejected: 2, cancelled: 1, active: 9 });
   assert.equal(s().bulks[0].id, 'BT-00001');
   assert.equal(s().bulks[0].requestIds.length, 4, 'one request per source/destination pair');
   assert.equal(s().meta.seq.request, 132);
-  assert.deepEqual(P.counters(s(), 'A001'), { cart: 0, incoming: 2, outgoing: 2, directives: 1 });
+  assert.deepEqual(P.counters(s(), 'A001'), { cart: 0, incoming: 1, outgoing: 2, directives: 1 });
   assert.ok(s().pharmacies.every((p, i) => p.code === String(i + 1).padStart(3, '0') && p.name === 'صيدلية ' + p.code) && s().pharmacies.length === 10, 'pharmacies are صيدلية 001…010');
   assert.ok(!/HHP/.test(JSON.stringify(s())), 'no real company codes');
   assert.ok(s().shipments.every(sh => /^TO-\d+$/.test(sh.to)), 'TO Number references only');
@@ -306,7 +306,7 @@ test('13c supervisor directives: 4 actions, acknowledgement, derived status, his
   assert.equal(log.length, 1); assert.ok(log[0].detail.includes('أعد فتح الطلب')); assert.ok(log[0].operator);
   // Reset and fresh trial clear directives.
   h.store.freshTrial(); assert.equal(h.s().directives.length, 0);
-  h.store.reset(); assert.equal(h.s().directives.length, 2);
+  h.store.reset(); assert.equal(h.s().directives.length, 3);
 });
 
 test('13d availability rule: templates, sales period, per-category coverage, manual override, breakdown', () => {
@@ -336,62 +336,86 @@ test('13d availability rule: templates, sales period, per-category coverage, man
   assert.ok(h.s().audit.filter(a => a.type === 'POLICY_OVERRIDE').length === 2);
 });
 
-test('14 supervisor admin actions: permissions, clarification, instruction with Stock/Suggested limits', () => {
+test('13e reservation: first come first served, other pharmacies see the rest, expiry with notices, directive renews, rejection releases', () => {
   const h = harness();
-  const b = newRequest(h, 'Brufen', 3);
-  const lid = req(h.s(), b.id).lines[0].id;
-  fails(() => h.run('SUP', 'adminAction', { requestId: b.id, type: 'CLARIFY', text: 'x' }), 'NOT_ELIGIBLE');
-  h.run(b.supAcc, 'confirmTransfer', { requestId: b.id, to: 'TO-7401', lines: [{ lineId: lid, transferQty: 1, diff: 'INSUFFICIENT' }] });
-  fails(() => h.run('A001', 'adminAction', { requestId: b.id, type: 'NOTE', text: 'x' }), 'FORBIDDEN');
-  fails(() => h.run('SUP', 'adminAction', { requestId: b.id, type: 'NOTE', text: ' ' }), 'TEXT_REQUIRED');
-  h.run('SUP', 'adminAction', { requestId: b.id, type: 'CLARIFY', text: 'لماذا؟' });
-  fails(() => h.run('SUP', 'adminAction', { requestId: b.id, type: 'CLARIFY', text: 'مرة أخرى' }), 'ALREADY_OPEN');
-  assert.equal(P.adminSummary(h.s(), req(h.s(), b.id)), 'waiting');
-  const cl = req(h.s(), b.id).admin[0];
-  h.run(b.supAcc, 'answerAdmin', { requestId: b.id, adminId: cl.id, text: 'الكمية محجوزة لمريض.' });
-  assert.equal(P.adminState(h.s(), req(h.s(), b.id), req(h.s(), b.id).admin[0]), 'done');
-  fails(() => h.run('SUP', 'adminAction', { requestId: b.id, type: 'INSTRUCT', text: 'حوّل', lines: [{ lineId: lid, qty: 3 }] }), 'OVER_GAP');
-  const c = P.policyCalc(h.s(), b.sup, b.code, { exceptRequestId: b.id });
-  const overSuggested = c.suggested < 2;
-  if (overSuggested) fails(() => h.run('SUP', 'adminAction', { requestId: b.id, type: 'INSTRUCT', text: 'حوّل', lines: [{ lineId: lid, qty: 2 }] }), 'OVER_REASON_REQUIRED');
-  h.run('SUP', 'adminAction', { requestId: b.id, type: 'INSTRUCT', text: 'حوّل 2', lines: [{ lineId: lid, qty: 2 }], overReason: 'احتياج عاجل' });
-  assert.equal(P.requestTotals(h.s(), req(h.s(), b.id)).remaining, 2, 'instruction adds an open quantity, not a transfer');
-  fails(() => h.run('SUP', 'transferRemaining', { requestId: b.id, to: 'TO-7402', lines: [{ lineId: lid, qty: 2 }] }), 'FORBIDDEN');
-  fails(() => h.run(b.supAcc, 'answerAdmin', { requestId: b.id, adminId: req(h.s(), b.id).admin[1].id, text: 'تم' }), 'USE_TO');
-  h.run(b.supAcc, 'transferRemaining', { requestId: b.id, to: 'TO-7402', lines: [{ lineId: lid, qty: 2 }] });
-  const ins = req(h.s(), b.id).admin[1];
-  assert.equal(P.adminState(h.s(), req(h.s(), b.id), ins), 'done');
-  assert.ok(ins.answer.executed);
+  const code = C(h.s(), 'Brufen');
+  const r0 = P.stockRows(h.s(), 'P001', code).filter(r => r.suggested >= 2).sort((a, b) => b.suggested - a.suggested)[0];
+  const sup = r0.pharmacy.id, supAcc = 'A' + r0.pharmacy.code, other = h.s().pharmacies.find(p => p.id !== 'P001' && p.id !== sup).id;
+  const before = P.policyCalc(h.s(), sup, code).suggested;
+  h.run('A001', 'addToCart', { requesterId: 'P001', supplierId: sup, code, qty: before });
+  const id = h.run('A001', 'submitCart', { requesterId: 'P001', draftId: h.s().carts.P001.draftId }).requests[0];
+  const seen = () => P.stockRows(h.s(), other, code).find(r => r.pharmacy.id === sup);
+  assert.equal(seen().suggested, 0, 'the whole available quantity is reserved for the earlier request');
+  assert.equal(seen().committed >= before, true);
+  assert.throws(() => h.run('A' + other.slice(1), 'addToCart', { requesterId: other, supplierId: sup, code, qty: 1 }), e => e instanceof P.DomainError);
+  // Expiry: no answer within the configured hours → released, both pharmacies notified.
+  h.run('SUP', 'setPolicy', { coverDays: 30, minUnits: 2, reservationHours: 2 });
+  req(h.s(), id).createdAt = new Date(Date.parse(h.now()) - 3 * 3600000).toISOString();
+  h.run('A001', 'markAllRead' in P ? 'markAllRead' : 'addToCart', 'markAllRead' in P ? {} : { requesterId: 'P001', supplierId: other, code: C(h.s(), 'Panadol'), qty: 1 });
+  assert.ok(req(h.s(), id).reservationExpiredAt, 'reservation expired');
+  const notes = h.s().notifications.filter(n => n.type === 'RESERVATION_EXPIRED' && n.requestId === id).map(n => n.to).sort();
+  assert.deepEqual(notes, ['A001', supAcc].sort());
+  assert.equal(seen().suggested, before, 'quantity available again for others');
+  // A supervisor directive renews the reservation (priority change).
+  h.run('SUP', 'issueDirective', { requestId: id, type: 'EXECUTE' });
+  assert.equal(req(h.s(), id).reservationExpiredAt, null);
+  assert.equal(seen().suggested, 0);
+  // Rejection releases immediately.
+  h.run(supAcc, 'rejectAll', { requestId: id, reason: 'NEEDED_LOCALLY' });
+  assert.equal(seen().suggested, before);
+  fails(() => h.run('SUP', 'setPolicy', { coverDays: 30, minUnits: 2, reservationHours: 0 }), 'INVALID_POLICY');
 });
 
-test('15 instruction decline closes the instructed quantity with a reason', () => {
+test('13f cumulative quantities: new TO per shipment, totals never double count, status and notices from the latest state', () => {
+  const h = harness();
+  const b = newRequest(h, 'Brufen', 4);
+  const lid = req(h.s(), b.id).lines[0].id;
+  h.run(b.supAcc, 'confirmTransfer', { requestId: b.id, to: 'TO-7701', lines: [{ lineId: lid, transferQty: 2, diff: 'INSUFFICIENT' }] });
+  h.run('A001', 'receiveShipment', { shipmentId: h.s().shipments.find(x => x.to === 'TO-7701').id, mode: 'all' });
+  assert.equal(P.requestRow(h.s(), req(h.s(), b.id)).label, 'Partially Completed');
+  fails(() => h.run('SUP', 'issueDirective', { requestId: b.id, type: 'QTY', lines: [{ lineId: lid, qty: 3 }] }), 'OVER_GAP');
+  h.run('SUP', 'issueDirective', { requestId: b.id, type: 'QTY', lines: [{ lineId: lid, qty: 2 }] });
+  const row = P.requestRow(h.s(), req(h.s(), b.id));
+  assert.equal(row.label, 'Pending Additional', 'reopened: waiting for the additional quantity');
+  assert.equal(row.supplierAction, true, 'back as incoming work for the sending pharmacy');
+  h.run(b.supAcc, 'transferRemaining', { requestId: b.id, to: 'TO-7702', lines: [{ lineId: lid, qty: 2 }] });
+  assert.match(h.s().notifications.filter(n => n.to === 'A001' && n.requestId === b.id).slice(-1)[0].title, /تم تحويل كامل الطلب \(4 من 4\)/);
+  h.run('A001', 'receiveShipment', { shipmentId: h.s().shipments.find(x => x.to === 'TO-7702').id, mode: 'all' });
+  const t = P.requestTotals(h.s(), req(h.s(), b.id));
+  assert.deepEqual([t.requested, t.shipped, t.received, t.shipments.length], [4, 4, 4, 2], '2 + 2 = 4, two TOs');
+  assert.equal(P.requestRow(h.s(), req(h.s(), b.id)).label, 'Completed');
+  assert.match(h.s().notifications.filter(n => n.to === b.supAcc && n.requestId === b.id).slice(-1)[0].title, /اكتمل الطلب \(4 من 4\)/);
+  // Final partial without any directive: «مكتمل جزئيًا» with the remainder.
+  const c = newRequest(h, 'Panadol', 3);
+  const lc = req(h.s(), c.id).lines[0].id;
+  h.run(c.supAcc, 'confirmTransfer', { requestId: c.id, to: 'TO-7703', lines: [{ lineId: lc, transferQty: 1, diff: 'INSUFFICIENT' }] });
+  h.run('A001', 'receiveShipment', { shipmentId: h.s().shipments.find(x => x.to === 'TO-7703').id, mode: 'all' });
+  assert.match(h.s().notifications.filter(n => n.to === c.supAcc && n.requestId === c.id).slice(-1)[0].title, /تم استلام 1 من 3، المتبقي 2/);
+  assert.equal(P.requestRow(h.s(), req(h.s(), c.id)).label, 'Partially Completed');
+});
+
+test('13g before a TO: undo acceptance or cancel with a reason; requester cancels only while unanswered; no undo after a TO', () => {
   const h = harness();
   const b = newRequest(h, 'Brufen', 2);
   const lid = req(h.s(), b.id).lines[0].id;
-  h.run(b.supAcc, 'rejectAll', { requestId: b.id, reason: 'NEAR_EXPIRY' });
-  h.run('SUP', 'adminAction', { requestId: b.id, type: 'INSTRUCT', text: 'حوّل 1', lines: [{ lineId: lid, qty: 1 }], overReason: 'احتياج' });
-  const a = req(h.s(), b.id).admin[0];
-  h.run(b.supAcc, 'answerAdmin', { requestId: b.id, adminId: a.id, decline: { reason: 'DAMAGED' } });
-  const t = P.requestTotals(h.s(), req(h.s(), b.id));
-  assert.equal(t.remaining, 0); assert.equal(t.shipped, 0);
-  assert.equal(P.adminState(h.s(), req(h.s(), b.id), req(h.s(), b.id).admin[0]), 'done');
-});
-
-test('16 review can raise quantity; audit notes stay internal', () => {
-  const h = harness();
-  const b = newRequest(h, 'Brufen', 3);
-  const lid = req(h.s(), b.id).lines[0].id;
-  h.run(b.supAcc, 'confirmTransfer', { requestId: b.id, to: 'TO-7501', lines: [{ lineId: lid, transferQty: 1, diff: 'INSUFFICIENT' }] });
-  h.run('SUP', 'adminAction', { requestId: b.id, type: 'REVIEW', text: 'راجع' });
-  assert.equal(P.adminSummary(h.s(), req(h.s(), b.id)), 'review');
-  const a = req(h.s(), b.id).admin[0];
-  h.run(b.supAcc, 'answerAdmin', { requestId: b.id, adminId: a.id, revisions: [{ lineId: lid, qty: 1 }], text: 'تمت الزيادة' });
-  assert.equal(P.requestTotals(h.s(), req(h.s(), b.id)).remaining, 1);
-  const nBefore = h.s().notifications.length;
-  h.run('SUP', 'adminAction', { requestId: b.id, type: 'AUDIT', text: 'داخلي' });
-  assert.equal(h.s().notifications.length, nBefore, 'audit note notifies nobody');
-  assert.ok(!P.timeline(h.s(), b.id, false).some(e => e.type === 'ADMIN_AUDIT'));
-  assert.ok(P.timeline(h.s(), b.id, true).some(e => e.type === 'ADMIN_AUDIT'));
+  fails(() => h.run(b.supAcc, 'undoAcceptance', { requestId: b.id }), 'NOT_DECIDED');
+  h.run(b.supAcc, 'confirmTransfer', { requestId: b.id, to: '', lines: [{ lineId: lid, transferQty: 0, diff: 'DEFER' }] });
+  fails(() => h.run('A001', 'cancelRequest', { requestId: b.id, reason: 'NO_LONGER_NEEDED' }), 'ALREADY_RESPONDED');
+  fails(() => h.run('A001', 'undoAcceptance', { requestId: b.id }), 'FORBIDDEN');
+  h.run(b.supAcc, 'undoAcceptance', { requestId: b.id });
+  assert.equal(req(h.s(), b.id).respondedAt, null);
+  assert.ok(req(h.s(), b.id).lines.every(l => l.decision === 'pending'));
+  assert.equal(h.s().notifications.filter(n => n.type === 'UNDO_ACCEPT' && n.to === 'A001').length, 1);
+  h.run(b.supAcc, 'confirmTransfer', { requestId: b.id, to: '', lines: [{ lineId: lid, transferQty: 0, diff: 'DEFER' }] });
+  fails(() => h.run(b.supAcc, 'supplierCancel', { requestId: b.id }), 'REASON_REQUIRED');
+  h.run(b.supAcc, 'supplierCancel', { requestId: b.id, reason: 'S_NOT_AVAILABLE' });
+  assert.equal(req(h.s(), b.id).cancelled.side, 'supplier');
+  assert.equal(P.cancelLabel(req(h.s(), b.id).cancelled), 'الصنف غير متوفر فعلياً عند التجهيز');
+  assert.match(h.s().notifications.filter(n => n.to === 'A001' && n.requestId === b.id).slice(-1)[0].body, /يمكنك إنشاء طلب جديد/);
+  const c = newRequest(h, 'Brufen', 2);
+  h.run(c.supAcc, 'confirmTransfer', { requestId: c.id, to: 'TO-7801', lines: [{ lineId: req(h.s(), c.id).lines[0].id, transferQty: 1, diff: 'DEFER' }] });
+  fails(() => h.run(c.supAcc, 'undoAcceptance', { requestId: c.id }), 'HAS_TO');
+  fails(() => h.run(c.supAcc, 'supplierCancel', { requestId: c.id, reason: 'S_NOT_AVAILABLE' }), 'HAS_TO');
 });
 
 test('17 bulk validation: duplicates, same pharmacy, region, cumulative over-allocation, reasons', () => {

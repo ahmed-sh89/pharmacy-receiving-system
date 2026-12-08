@@ -106,7 +106,7 @@
       createdAt: ctx.now, createdBy: ctx.accountId, operator: actor.operator, sourceDraftId: sourceDraftId || null, supplierScope: supplierScope || null,
       lines: lines.map(l => ({ id: PFT.nextId(state, 'line', 'L-', 6), code: l.code, requested: l.qty, decision: 'pending', approved: 0, reason: null, note: '', deferred: 0,
         closedQty: 0, close: null, history: [], revisions: [], overReason: l.overReason || null })),
-      respondedAt: null, cancelled: null, comments: [], admin: []
+      respondedAt: null, cancelled: null, comments: []
     };
     state.requests.push(req);
     return req;

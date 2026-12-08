@@ -609,3 +609,9 @@ tr.ovRow td{background:#F6F8FF}.ovTag{color:var(--blue-dark);font-weight:700}
   .ovCell{justify-content:flex-end}
 }
 .dirOpenBtn{color:var(--red-dark);border-color:var(--red-soft)}
+/* V3.2 cumulative totals line */
+.totLine{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-start;margin-top:8px;padding:7px 12px;background:var(--surface-2);border-radius:8px;font-size:13.5px}
+.totLine b{font-size:14.5px}
+.undoBox{border:1px dashed var(--border-2);border-radius:8px;padding:8px 10px;margin:6px 0 10px;display:flex;flex-direction:column;gap:6px}
+.resTxt{color:var(--purple-dark);font-size:11px;font-weight:600}
+.totLine .tlWarn{color:#9A6700;font-weight:700}.totLine .tlOk{color:var(--green-dark);font-weight:700}

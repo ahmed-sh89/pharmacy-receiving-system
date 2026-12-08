@@ -35,15 +35,15 @@
     { id: 'OTHER', label: 'سبب آخر' },
     { id: 'SUPERVISOR', label: 'بقرار من المشرف', supervisorOnly: true }
   ]);
-  /** Supervisor administrative actions (single contextual "إجراء إداري" button). */
-  PFT.ADMIN_TYPES = Object.freeze({
-    NOTE: { label: 'إضافة ملاحظة', desc: 'ملاحظة تظهر للصيدليتين ولا تتطلب رداً.', needsReply: false },
-    CLARIFY: { label: 'طلب توضيح', desc: 'تطلب من الصيدلية المحوِّلة توضيح سبب الرفض أو التخفيض.', needsReply: true },
-    REVIEW: { label: 'إعادة مراجعة الطلب', desc: 'تطلب من الصيدلية المحوِّلة مراجعة قرارها، ويمكنها رفع الكمية أو الإبقاء على القرار.', needsReply: true },
-    INSTRUCT: { label: 'توجيه بالتحويل', desc: 'توجيه موثق بكمية محددة لصنف مرفوض أو مخفض. لا يعني أن التحويل تم فعلياً.', needsReply: true },
-    AUDIT: { label: 'تسجيل ملاحظة رقابية', desc: 'ملاحظة داخلية للمشرف فقط ولا تظهر للصيدليات.', needsReply: false }
-  });
-  PFT.ADMIN_STATE = Object.freeze({ review: 'قيد المراجعة', waiting: 'بانتظار الرد', done: 'تم الإجراء' });
+  /** Sending pharmacy cancels an accepted request before any TO (V3.2). */
+  PFT.SUPPLIER_CANCEL_REASONS = Object.freeze([
+    { id: 'S_NOT_AVAILABLE', label: 'الصنف غير متوفر فعلياً عند التجهيز' },
+    { id: 'S_NEEDED_LOCALLY', label: 'الكمية مطلوبة لمرضى الصيدلية' },
+    { id: 'S_DAMAGED', label: 'الكمية تالفة أو قريبة الانتهاء' },
+    { id: 'S_ACCEPTED_IN_ERROR', label: 'تم القبول بالخطأ' },
+    { id: 'OTHER', label: 'سبب آخر' }
+  ]);
+  PFT.cancelLabel = (c) => (c.reason === 'S_OTHER' ? 'سبب آخر' : PFT.reasonLabel((c.reason || '').startsWith('S_') ? PFT.SUPPLIER_CANCEL_REASONS : PFT.CANCEL_REASONS, c.reason));
 
   PFT.reasonLabel = (list, id) => (id === 'DEFER' ? PFT.DEFER.label : (list.find(r => r.id === id) || { label: id || '' }).label);
 

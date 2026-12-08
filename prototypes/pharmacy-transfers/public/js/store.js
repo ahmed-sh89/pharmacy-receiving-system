@@ -29,18 +29,26 @@
       load() {
         // Safe model versioning: older prototype schemas are discarded (namespaced keys only).
         if (ls) Object.keys(ls).filter(k => k.startsWith(NS + 'state.') && k !== KEY).forEach(k => ls.removeItem(k));
-        state = read() || PFT.createSeedState(clock()); write(); return state;
+        state = read() || PFT.createSeedState(clock()); write(); api.sweep(); return state;
       },
       get state() { return state; },
       now: clock,
       /** Runs one domain operation atomically for the given account. */
       run(op, accountId, input) {
         const draft = clone(state);
-        const result = PFT[op](draft, { accountId, now: clock() }, input || {});
+        const now = clock();
+        if (PFT.expireReservations) PFT.expireReservations(draft, { accountId: 'SYSTEM', now });
+        const result = PFT[op](draft, { accountId, now }, input || {});
         state = draft;
         write();
         emit({ op });
         return result;
+      },
+      /** Releases expired reservations while the page is idle (no write when nothing is due). */
+      sweep() {
+        if (!PFT.dueReservations || !PFT.dueReservations(state, clock()).length) return 0;
+        const draft = clone(state); const n = PFT.expireReservations(draft, { accountId: 'SYSTEM', now: clock() });
+        state = draft; write(); emit({ op: 'sweep' }); return n;
       },
       /** Small UI-only mutations (read state of notifications). */
       mutate(fn) { fn(state); write(); emit({ op: 'mutate' }); },

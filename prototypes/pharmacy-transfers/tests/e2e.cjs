@@ -260,20 +260,19 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await click(`[data-act="toggle"][data-key="t-${panReq.id}"]`);
   assert.equal(await page.locator('.detailRow').count(), 1);
   await openReq(panReq.id);
-  await click('#adminBtn');
-  assert.equal(await page.locator('.adminMenu .menuItem').count(), 5);
-  await click('.adminMenu [data-type="INSTRUCT"]');
-  assert.match(await page.locator('.adminForm thead').innerText(), /STOCK[\s\S]*SALES[\s\S]*REQUESTED[\s\S]*REJECTION REASON/);
+  assert.equal(await page.locator('#adminBtn').count(), 0, 'old «إجراء إداري» removed');
+  assert.equal(await page.locator('.drawer .dirBtn').count(), 4);
+  await click('#dirPick-QTY');
   const lid = await S((id) => PFT.app.S().requests.find(r => r.id === id).lines[0].id, panReq.id);
-  await page.fill(`[data-bind="admin|${panReq.id}|q|${lid}"]`, '1');
-  await page.fill(`[data-bind="admin|${panReq.id}|text"]`, 'يرجى تحويل وحدة واحدة.');
-  await click('#adminSubmit');
-  const needReason = await page.locator('.adminForm').count();
-  if (needReason) { await page.fill(`[data-bind="admin|${panReq.id}|over"]`, 'احتياج عاجل'); await click('#adminSubmit'); }
-  assert.match(await lastToast(), /تم تسجيل الإجراء الإداري/);
-  assert.match(await page.innerText('.drawer'), /بانتظار الرد/);
-  ok(22, 'single «إجراء إداري» button with 5 actions; instruction shows Stock, Sales, requested and reason');
-  await shot('09-admin-action');
+  const maxQ = await S((id) => { const s = PFT.app.S(), r = s.requests.find(x => x.id === id), l = r.lines[0]; return l.requested - PFT.lineMetrics(s, r, l).shipped; }, panReq.id);
+  assert.equal(await page.getAttribute(`[data-bind="dir|${panReq.id}|q|${lid}"]`, 'placeholder'), 'max ' + maxQ, 'directive limited to the remaining quantity');
+  await page.fill(`[data-bind="dir|${panReq.id}|q|${lid}"]`, String(maxQ + 1)); await click('#dirSubmit');
+  assert.ok(await page.locator('.dirForm .fieldErr').count() >= 1, 'over-remaining refused');
+  await page.fill(`[data-bind="dir|${panReq.id}|q|${lid}"]`, '1'); await click('#dirSubmit');
+  assert.match(await lastToast(), /تم إرسال التوجيه/);
+  assert.equal(await page.locator('.drawer .dirChip[data-st="new"]').count(), 1);
+  ok(22, 'supervisor directive is the single intervention (no «إجراء إداري»): 4 actions, quantity limited to the remaining');
+  await shot('09-supervisor-directive');
   await closeDrawer();
   assert.equal(await S((id) => { try { PFT.app.store.run('transferRemaining', 'SUP', { requestId: id, to: 'TO-1', lines: [] }); return 'ran'; } catch (e) { return e.code; } }, panReq.id), 'FORBIDDEN');
   await as('A' + big.id.slice(1));
@@ -281,8 +280,8 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await openReq(panReq.id);
   await page.fill(`[data-bind="more|${panReq.id}|to"]`, 'TO-000570009');
   await click(`[data-act="transferRemaining"][data-id="${panReq.id}"]`);
-  assert.equal(await S((id) => { const r = PFT.app.S().requests.find(x => x.id === id); return PFT.adminState(PFT.app.S(), r, r.admin[0]); }, panReq.id), 'done');
-  ok(23, 'supervisor cannot register TOs; supplier executes the instruction with a TO → تم الإجراء');
+  assert.equal(await S((id) => PFT.directiveStatus(PFT.app.S(), PFT.directivesOf(PFT.app.S(), id).slice(-1)[0]), panReq.id), 'done');
+  ok(23, 'supervisor cannot register TOs; supplier executes the directive with a new TO → تم التنفيذ');
   await closeDrawer();
 
   await as('SUP');
@@ -504,6 +503,44 @@ const ok = (n, msg) => { results.push(`PASS ${String(n).padStart(2, '0')} ${msg}
   await gc('#freshBtn'); await gc('#doFresh');
   assert.equal(await gs(() => PFT.app.S().directives.length), 0, 'fresh trial clears directives');
   ok(33, 'supervisor directive: 4 actions, red banner until «تم الاطلاع», «توجيه من المشرف» badge first in Incoming, جديد ← تم الاطلاع ← تم التنفيذ, logged with name/time, in the «الآن» path; availability rule: templates, period, override, save; fresh trial clears directives');
+  /* ---------- V3.2: cumulative totals, latest status, reservation, undo/cancel before TO ---------- */
+  const v = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
+  v.on('pageerror', e => errors.push('v32 ' + e.message));
+  const vc = async (sel) => { await v.locator(sel).first().click(); await v.waitForTimeout(120); };
+  const vs = (fn, arg) => v.evaluate(fn, arg);
+  const goAcc = async (hash) => { await v.evaluate((h) => { location.hash = h; }, hash); await v.waitForTimeout(250); };
+  await v.goto(base + '#supervisor'); await v.evaluate(() => localStorage.clear()); await v.reload(); await vc('#welcomeSupervisor');
+  await vc('#nav-transfers'); await vc('tr[data-key="t-TR-000122"]'); await vc('[data-act="drawer"][data-id="TR-000122"]:not([data-focus])');
+  assert.match(await v.innerText('.drawer .totLine'), /مطلوب 20[\s\S]*استُلم 10 \+ 3 = 13[\s\S]*متبقي 7/, 'cumulative totals, one TO per shipment');
+  assert.match(await v.innerText('.drawerHead'), /مكتمل جزئيًا/);
+  assert.ok(await v.locator('.drawer :text("أُعيد بتوجيه من المشرف")').count() >= 1, 'old rejection kept in history, marked');
+  if (shots) await v.screenshot({ path: `${shots}/19-cumulative.png` });
+  await v.keyboard.press('Escape');
+  await vc('#nav-rule'); assert.equal(await v.locator('#ruleResH').inputValue(), '24', 'reservation hours setting, default 24');
+  // Reservation, first come first served.
+  const rv = await vs(() => { const st = PFT.app.S(), code = PFT.DEMO_PRODUCTS.find(p => p[1].startsWith('Brufen'))[0];
+    const r = PFT.stockRows(st, 'P001', code).filter(x => x.suggested >= 2).sort((a, b) => b.suggested - a.suggested)[0];
+    PFT.app.store.run('addToCart', 'A001', { requesterId: 'P001', supplierId: r.pharmacy.id, code, qty: r.suggested });
+    const id = PFT.app.store.run('submitCart', 'A001', { requesterId: 'P001', draftId: PFT.app.S().carts.P001.draftId }).requests[0];
+    return { code, sup: r.pharmacy.id, supCode: r.pharmacy.code, id, other: PFT.app.S().pharmacies.find(p => p.id !== 'P001' && p.id !== r.pharmacy.id).code }; });
+  await goAcc('#pharmacy-' + rv.other); await vc('#nav-find'); await v.fill('#q', rv.code); await v.waitForTimeout(350);
+  const rowTxt = await v.locator('.findTbl tbody tr', { hasText: 'صيدلية' }).filter({ hasText: rv.supCode }).first().innerText();
+  assert.match(rowTxt, /محجوز \d+ لطلبات أسبق/, 'others see the reservation');
+  assert.match(await v.innerText('.findTbl thead'), /متاح الآن/);
+  if (shots) await v.screenshot({ path: `${shots}/20-reservation.png` });
+  // Undo acceptance and cancel before a TO (sending pharmacy); «إلغاء طلبي» for the requester.
+  await goAcc('#pharmacy-001'); await vc('#nav-outgoing'); await vc(`[data-act="drawer"][data-id="${rv.id}"]`);
+  assert.equal(await v.locator(`#myCancel-${rv.id}`).count(), 1, '«إلغاء طلبي» while unanswered');
+  await v.keyboard.press('Escape');
+  await vs((x) => { const r = PFT.app.S().requests.find(q => q.id === x.id); PFT.app.store.run('confirmTransfer', 'A' + x.supCode, { requestId: x.id, to: '', lines: r.lines.map(l => ({ lineId: l.id, transferQty: 0, diff: 'DEFER' })) }); }, rv);
+  await goAcc('#pharmacy-' + rv.supCode); await vc('#nav-incoming'); await vc(`[data-act="drawer"][data-id="${rv.id}"]`);
+  await vc(`#undoAccept-${rv.id}`);
+  assert.equal(await vs((id) => PFT.app.S().requests.find(q => q.id === id).respondedAt, rv.id), null, 'undo returns to waiting for response');
+  await vs((x) => { const r = PFT.app.S().requests.find(q => q.id === x.id); PFT.app.store.run('confirmTransfer', 'A' + x.supCode, { requestId: x.id, to: '', lines: r.lines.map(l => ({ lineId: l.id, transferQty: 0, diff: 'DEFER' })) }); PFT.render(); }, rv);
+  await v.waitForTimeout(150);
+  await vc(`#scancelOpen-${rv.id}`); await v.selectOption(`#scancelReason-${rv.id}`, 'S_NOT_AVAILABLE'); await vc(`#scancelGo-${rv.id}`);
+  assert.equal(await vs((id) => PFT.app.S().requests.find(q => q.id === id).cancelled.side, rv.id), 'supplier');
+  ok(34, 'V3.2: cumulative totals «استُلم 10 + 3 = 13 · متبقي 7» and «مكتمل جزئيًا»; reservation (first come first served, «متاح الآن», 24 h setting); «تراجع عن القبول» / «إلغاء الطلب» before a TO; «إلغاء طلبي»');
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(results.join('\n'));

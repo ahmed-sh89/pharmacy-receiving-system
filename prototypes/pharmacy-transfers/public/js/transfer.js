@@ -119,14 +119,13 @@
     const left = PFT.requestTotals(state, req).remaining;
     PFT.audit(state, ctx, { requestId, shipmentId: sh.id, type: 'TRANSFERRED', detail: `تم تسجيل التحويل ${ref}: ${out.length} صنف، ${units} وحدة.${left ? ` المتبقي للتحويل ${left}.` : ''}` });
     PFT.notify(state, ctx, [PFT.accountForPharmacy(state, req.fromId)].concat(req.origin === 'bulk' ? PFT.supervisorsFor(state, req.regionId) : []), {
-      type: left ? 'PARTIAL' : 'TRANSFERRED', requestId, shipmentId: sh.id, title: left ? 'تم تحويل جزء من الطلب' : 'تم تنفيذ التحويل',
+      type: left ? 'PARTIAL' : 'TRANSFERRED', requestId, shipmentId: sh.id, title: PFT.progressTitle(state, req, 0, true),
       body: `${requestId}: ${units} وحدة برقم ${ref} من صيدلية ${PFT.pLabel(state, req.toId)}.` });
-    PFT.settleInstructions(state, ctx, req);
     return sh;
   };
 
   /** Documented closure of approved quantities that will not be transferred. */
-  PFT.closeRemaining = (state, ctx, { requestId, reason, note, lineIds, adminId }) => {
+  PFT.closeRemaining = (state, ctx, { requestId, reason, note, lineIds }) => {
     const req = PFT.findRequest(state, requestId);
     PFT.requirePharmacy(state, ctx, req.toId);
     const r = PFT.checkReason(PFT.REASONS, reason, note, 'لإغلاق الكمية المتبقية', 'close');
@@ -135,13 +134,12 @@
     const parts = targets.map(l => {
       const qty = PFT.lineMetrics(state, req, l).remaining;
       l.closedQty = (l.closedQty || 0) + qty;
-      l.close = { at: ctx.now, by: ctx.accountId, qty, reason: r.reason, note: r.note, adminId: adminId || null };
+      l.close = { at: ctx.now, by: ctx.accountId, qty, reason: r.reason, note: r.note, };
       return `${PFT.itemName(state, l.code)} (${qty})`;
     });
     const detail = `تم إغلاق الكمية المتبقية ${parts.join('، ')}: ${PFT.reasonLabel(PFT.REASONS, r.reason)}${r.note ? ' — ' + r.note : ''}.`;
     PFT.audit(state, ctx, { requestId, type: 'CLOSED_REMAINING', detail });
     PFT.notify(state, ctx, [PFT.accountForPharmacy(state, req.fromId), ...PFT.supervisorsFor(state, req.regionId)], { type: 'CLOSURE', requestId, title: 'تم إغلاق الكمية المتبقية', body: `${requestId}: ${detail}` });
-    PFT.settleInstructions(state, ctx, req);
   };
 
   /** Optional driver tracking. Never blocks completion or receiving and never counts as required work. */
@@ -153,6 +151,43 @@
     sh.pickup = { at: ctx.now, accountId: ctx.accountId, operator: actor.operator };
     PFT.audit(state, ctx, { requestId: sh.requestId, shipmentId, type: 'PICKED_UP', detail: `السائق استلم التحويل ${sh.to}.` });
     PFT.notify(state, ctx, [PFT.accountForPharmacy(state, sh.toId)], { type: 'PICKED_UP', requestId: sh.requestId, shipmentId, title: 'السائق استلم التحويل', body: `${sh.to} في الطريق إليكم من صيدلية ${PFT.pLabel(state, sh.fromId)}.` });
+  };
+
+  /** V3.2 notification title from the current cumulative state, e.g. «اكتمل الطلب (10 من 10)» or «تم 8 من 10، المتبقي 2». */
+  PFT.progressTitle = (state, req, less, sent) => {
+    const t = PFT.requestTotals(state, req), done = sent ? t.shipped : t.received, verb = sent ? 'تم تحويل' : 'تم استلام';
+    if (done >= t.requested) return sent ? `تم تحويل كامل الطلب (${done} من ${t.requested})` : `اكتمل الطلب (${done} من ${t.requested})`;
+    const left = t.requested - done;
+    return `${verb} ${done} من ${t.requested}، المتبقي ${left}${less ? ' (وصلت كمية أقل)' : ''}`;
+  };
+
+  /** V3.2: after acceptance and before any TO, the sending pharmacy can undo its acceptance (back to awaiting
+   * response, quantities editable) or cancel with a reason. After a TO there is no undo in the system. */
+  const beforeTo = (state, ctx, requestId) => {
+    const req = PFT.findRequest(state, requestId);
+    PFT.requirePharmacy(state, ctx, req.toId);
+    if (req.cancelled) PFT.fail('CANCELLED', 'تم إلغاء هذا الطلب.');
+    if (!req.respondedAt) PFT.fail('NOT_DECIDED', 'لم يتم قبول الطلب بعد.');
+    if (state.shipments.some(s => s.requestId === req.id)) PFT.fail('HAS_TO', 'تم تسجيل رقم TO؛ لا يمكن التراجع أو الإلغاء من النظام.');
+    return req;
+  };
+  PFT.undoAcceptance = (state, ctx, { requestId }) => {
+    const req = beforeTo(state, ctx, requestId);
+    req.lines.forEach(l => {
+      l.history.push({ at: ctx.now, approved: l.approved, decision: l.decision, reason: l.reason, note: l.note, undo: true });
+      Object.assign(l, { decision: 'pending', approved: 0, reason: null, note: '', deferred: 0, closedQty: 0, close: null, revisions: [] });
+    });
+    req.respondedAt = null; req.respondedBy = null; req.reservedAt = ctx.now; req.reservationExpiredAt = null;
+    PFT.audit(state, ctx, { requestId, type: 'UNDO_ACCEPT', detail: `تراجعت الصيدلية ${PFT.pLabel(state, req.toId)} عن القبول قبل تسجيل رقم TO. الطلب بانتظار الرد من جديد.` });
+    PFT.notify(state, ctx, [PFT.accountForPharmacy(state, req.fromId)], { type: 'UNDO_ACCEPT', requestId, title: 'تراجع عن قبول الطلب', body: `${requestId}: الصيدلية ${PFT.pLabel(state, req.toId)} تراجعت عن القبول وستراجع الطلب من جديد.` });
+  };
+  PFT.supplierCancel = (state, ctx, { requestId, reason, note }) => {
+    const req = beforeTo(state, ctx, requestId);
+    const r = PFT.checkReason(PFT.SUPPLIER_CANCEL_REASONS, reason, note, 'للإلغاء', 'scancel');
+    req.cancelled = { at: ctx.now, by: ctx.accountId, side: 'supplier', reason: r.reason === 'OTHER' ? 'S_OTHER' : r.reason, note: r.note };
+    const label = r.reason === 'OTHER' ? 'سبب آخر' : PFT.reasonLabel(PFT.SUPPLIER_CANCEL_REASONS, r.reason);
+    PFT.audit(state, ctx, { requestId, type: 'CANCELLED', detail: `ألغت الصيدلية المحوِّلة ${PFT.pLabel(state, req.toId)} الطلب قبل تسجيل رقم TO: ${label}${r.note ? ' — ' + r.note : ''}.` });
+    PFT.notify(state, ctx, [PFT.accountForPharmacy(state, req.fromId)], { type: 'CANCELLED', requestId, title: 'ألغت الصيدلية المحوِّلة الطلب', body: `${requestId}: ${label}${r.note ? ' — ' + r.note : ''}. يمكنك إنشاء طلب جديد.` });
   };
 
   PFT.cancelRequest = (state, ctx, { requestId, reason, note }) => {
@@ -226,7 +261,7 @@
     const detail = less ? `تم الاستلام: ${units} وحدة من ${sh.to}، أقل من المحوَّل بـ ${less} وحدة${text ? ' — ' + text : ''}.` : `تم استلام التحويل ${sh.to} بالكامل (${units} وحدة).`;
     PFT.audit(state, ctx, { requestId: sh.requestId, shipmentId, type: 'RECEIVED', detail });
     const req = PFT.findRequest(state, sh.requestId);
-    PFT.notify(state, ctx, [PFT.accountForPharmacy(state, sh.fromId)].concat(less ? PFT.supervisorsFor(state, req.regionId) : []), { type: 'RECEIVED', requestId: sh.requestId, shipmentId, title: less ? 'تم الاستلام بكمية أقل' : 'تم استلام التحويل', body: `${sh.requestId}: ${detail}` });
+    PFT.notify(state, ctx, [PFT.accountForPharmacy(state, sh.fromId)].concat(less ? PFT.supervisorsFor(state, req.regionId) : []), { type: 'RECEIVED', requestId: sh.requestId, shipmentId, title: PFT.progressTitle(state, req, less), body: `${sh.requestId}: ${detail}` });
     return { received: units, short: less };
   };
   /** Units received less than transferred on a TO (V3 shortage mark). */

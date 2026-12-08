@@ -15,7 +15,7 @@
     welcomed: !!saved.welcomed, navOpen: false, mcMobile: false,
     views: saved.views || {}, sound: !!saved.sound, miniCart: saved.miniCart !== false,
     q: '', product: null, qty: {}, err: {}, expanded: {}, drawer: null, menu: null, modal: null, notifTab: 'all',
-    forms: {}, dec: {}, more: {}, rec: {}, admin: {}, dir: {}, rule: null, ruleQ: '', ruleP: 'P002', inc: {}, out: {}, hist: {}, sup: { period: '30' }, phDetail: null, phSearch: '',
+    forms: {}, dec: {}, more: {}, rec: {}, dir: {}, rule: null, ruleQ: '', ruleP: 'P002', inc: {}, out: {}, hist: {}, sup: { period: '30' }, phDetail: null, phSearch: '',
     bulk: null, bulkView: null, policy: null, policyItem: '1078456', busy: false
   };
   /* Direct links: #supervisor opens the Supervisor screen, #pharmacy (or #pharmacy-003) a Pharmacy screen. */

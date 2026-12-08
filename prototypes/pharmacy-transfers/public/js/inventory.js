@@ -40,7 +40,9 @@
       if (r.toId !== pid || r.cancelled || r.id === exceptRequestId) return;
       r.lines.forEach(l => {
         if (l.code !== code) return;
-        if (l.decision === 'pending') { if (r.origin === 'bulk') c += l.requested; return; }
+        // V3.2 reservation, first come first served: an unanswered request reserves its quantity until it is
+        // answered, cancelled or its reservation expires (coordination only; real stock stays in the ERP).
+        if (l.decision === 'pending') { if (!r.reservationExpiredAt) c += l.requested; return; }
         c += PFT.lineMetrics(state, r, l).remaining;
       });
     });
@@ -49,6 +51,22 @@
       s.lines.forEach(l => { if (l.code === code) c += l.qty; });
     });
     return c;
+  };
+
+  /** Hours an unanswered request keeps its reservation (supervisor setting, default 24). Bulk requests never expire. */
+  PFT.reservationHours = (state) => (state.policy.reservationHours == null ? 24 : state.policy.reservationHours);
+  PFT.reservationUntil = (state, r) => new Date(Date.parse(r.reservedAt || r.createdAt) + PFT.reservationHours(state) * 3600000).toISOString();
+  PFT.dueReservations = (state, nowIso) => state.requests.filter(r => r.origin !== 'bulk' && !r.cancelled && !r.reservationExpiredAt && r.lines.some(l => l.decision === 'pending') && PFT.reservationUntil(state, r) <= nowIso);
+  /** Releases expired reservations and tells both pharmacies (run before every action and periodically). */
+  PFT.expireReservations = (state, ctx) => {
+    const due = PFT.dueReservations(state, ctx.now);
+    due.forEach(r => {
+      r.reservationExpiredAt = ctx.now;
+      const h = PFT.reservationHours(state);
+      PFT.audit(state, ctx, { requestId: r.id, type: 'RESERVATION_EXPIRED', detail: `انتهى حجز الكمية بعد ${h} ساعة دون رد من الصيدلية ${PFT.pLabel(state, r.toId)}. عادت الكمية متاحة لباقي الصيدليات، ويمكن للصيدلية المحوِّلة الرد إذا كان الرصيد ما زال يسمح.` });
+      PFT.notify(state, Object.assign({}, ctx, { accountId: 'SYSTEM' }), [PFT.accountForPharmacy(state, r.fromId), PFT.accountForPharmacy(state, r.toId)], { type: 'RESERVATION_EXPIRED', requestId: r.id, title: 'انتهى حجز الكمية', body: `${r.id}: مرّت ${h} ساعة دون رد، فعادت الكمية المحجوزة متاحة للجميع.` });
+    });
+    return due.length;
   };
 
   /** Availability-rule templates (V3.1). The default is an illustrative assumption, not the supervisor's real rule. */
@@ -124,8 +142,9 @@
       const c = PFT.policyCalc(state, p.id, code);
       if (!c) return null;
       const inCart = PFT.cartQty(state, requesterId, p.id, code);
+      const reserved = PFT.sum(state.requests.filter(r => r.toId === p.id && !r.cancelled && !r.reservationExpiredAt), r => PFT.sum(r.lines.filter(l => l.code === code && l.decision === 'pending'), l => l.requested));
       const canAdd = c.suggested == null ? 0 : Math.max(0, c.suggested - inCart);
-      return Object.assign({ pharmacy: p, inCart, canAdd }, c);
+      return Object.assign({ pharmacy: p, inCart, canAdd, reserved }, c);
     }).filter(Boolean).sort((a, b) => (b.suggested || 0) - (a.suggested || 0) || a.pharmacy.code.localeCompare(b.pharmacy.code));
   };
 

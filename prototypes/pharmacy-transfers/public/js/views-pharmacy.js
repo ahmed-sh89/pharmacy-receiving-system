@@ -30,7 +30,7 @@
           const disabled = r.canAdd <= 0;
           const val = ui.qty[key] != null ? ui.qty[key] : '';
           return `<tr class="${disabled ? 'muted' : ''}"><td>${K.pharm(r.pharmacy, true)}</td><td class="num">${r.stock}</td><td class="num">${r.sales == null ? `<span class="warnTxt" title="لا توجد بيانات مبيعات">${I('alert')}—</span>` : r.sales}</td>
-            <td class="num"><b class="sugg ${r.suggested ? '' : 'zero'}" title="${r.suggested == null ? '' : esc(r.overridden ? `تعديل يدوي من المشرف: ${r.suggested}` : `الرصيد ${r.stock} − التزامات ${r.committed} − يُحتفظ به ${r.retained} = ${r.suggested}`)}">${r.suggested == null ? '—' : r.suggested}</b>${r.inCart ? `<small class="inCart ar">${r.inCart} في القائمة</small>` : ''}</td>
+            <td class="num"><b class="sugg ${r.suggested ? '' : 'zero'}" title="${r.suggested == null ? '' : esc(r.overridden ? `تعديل يدوي من المشرف: ${r.suggested}` : `الرصيد ${r.stock} − التزامات ${r.committed} − يُحتفظ به ${r.retained} = ${r.suggested}`)}">${r.suggested == null ? '—' : r.suggested}</b>${r.inCart ? `<small class="inCart ar">${r.inCart} في القائمة</small>` : ''}${r.reserved > 0 && r.suggested != null ? `<small class="block resTxt ar" title="الأولوية للطلب الأسبق: الكمية محجوزة لطلبات أرسلت قبلك">محجوز ${r.reserved} لطلبات أسبق</small>` : ''}</td>
             <td class="num"><input class="input qty ${X.hasErr('add', key) ? 'bad' : ''}" id="rq-${esc(key)}" data-bind="qty|${esc(key)}" data-act-input="reqQty" data-max="${r.canAdd}" data-key="${esc(key)}" data-enter="addCart" data-code="${product.code}" data-sup="${r.pharmacy.id}" inputmode="numeric" value="${esc(val)}" placeholder="${disabled ? '—' : 'حتى ' + r.canAdd}" ${disabled ? 'disabled' : ''} aria-label="الكمية المطلوبة من صيدلية ${r.pharmacy.code}"></td>
             <td class="num">${addBtn('', 'addCart', { cls: 'icon', disabled, data: { code: product.code, sup: r.pharmacy.id }, title: disabled ? 'لا توجد كمية مقترحة' : 'أضف لقائمة الطلب', id: 'add-' + key })}</td></tr>
             <tr class="errRow" id="qe-${esc(key)}"${X.hasErr('add', key) ? '' : ' hidden'}><td colspan="6">${r.missingSales ? '' : fe('add', key)}</td></tr>
@@ -153,7 +153,7 @@
     return `${pageHead('Incoming Transfers', '')}${kpis}
       <div class="card"><table class="tbl hover sepRows"><thead><tr><th>Request</th><th>Direction</th><th class="num">Items</th><th class="num">Requested Units</th><th>Status</th><th class="num">Open</th></tr></thead><tbody>
       ${rows.length ? rows.map(r => `<tr class="${r.supplierAction ? 'actionRow' : ''}${fresh('inc-' + r.req.id)}" data-act="drawer" data-id="${r.req.id}"><td>${reqCell(r)}</td><td>${K.route(r.to, r.from)}</td><td class="num">${r.itemCount}</td><td class="num">${r.totals.requested}</td>
-        <td class="jTd">${K.journey(r)}<div class="chips">${K.chip(r.supplier)}${r.supplier === 'Completed' ? K.chip(r.receiving) : ''}${K.adminChip(PFT.openAdminFor(s, r.req).length ? (PFT.adminSummary(s, r.req)) : null)}</div></td>
+        <td class="jTd">${K.journey(r)}<div class="chips">${K.chip(r.stage ? 'Pending Additional' : r.supplier)}${r.supplier === 'Completed' ? K.chip(r.receiving) : ''}</div></td>
         <td class="num">${btn(r.supplierAction ? 'Open' : 'View', 'drawer', { cls: 'sm ' + (r.supplierAction ? 'primary' : 'ghost'), data: { id: r.req.id } })}</td></tr>`).join('')
         : `<tr><td colspan="6">${empty('لا توجد طلبات في هذا العرض', '', 'inbox')}</td></tr>`}</tbody></table></div>`;
   };
@@ -176,7 +176,7 @@
         ${list.map(r => {
           return `<tr class="${r.receiveAction ? 'actionRow teal' : ''}"><td>${reqCell(r)}</td><td class="num">${r.totals.requested}</td><td class="num">${r.totals.shipped}${r.totals.remaining ? `<small class="faint block ar">+${r.totals.remaining} لاحقاً</small>` : ''}</td>
             <td class="num">${r.req.respondedAt ? r.totals.rejected : '—'}</td><td>${tosCell(r)}</td>
-            <td class="jTd">${K.journey(r)}<div class="chips">${K.chip(r.status)}${r.partial ? K.chip('Partial', 'amber') : ''}${r.receiving !== '—' && r.receiving !== r.status && r.receiving !== 'Not Transferred' ? K.chip(r.receiving) : ''}</div></td>
+            <td class="jTd">${K.journey(r)}<div class="chips">${K.chip(r.label)}${r.receiving !== '—' && r.receiving !== r.status && r.receiving !== 'Not Transferred' ? K.chip(r.receiving) : ''}</div></td>
             <td class="num actTd"><div class="actCol">${r.receiveAction ? btn('Confirm Transfer Received', 'drawer', { cls: 'sm receive two', icon: 'box', html: `<span class="btnTx"><span dir="rtl" lang="ar">تأكيد الاستلام</span><small>Confirm Received</small></span>`, title: 'Confirm Transfer Received · تأكيد استلام التحويل', data: { id: r.req.id, focus: 'receive' } }) : ''}${btn('View Details', 'drawer', { cls: 'sm ghost', data: { id: r.req.id } })}</div></td></tr>`;
         }).join('')}</tbody></table></div>`;
     }).join('');
@@ -212,7 +212,7 @@
     ${rows.length ? rows.map(r => {
       const open = !!ui.expanded['h-' + r.req.id];
       return `<tr data-act="toggle" data-key="h-${r.req.id}" class="${open ? 'openRow' : ''}"><td><span class="chev ${open ? 'open' : ''}">${I('chev')}</span></td><td>${reqCell(r)}</td>${withDirection ? `<td>${r.direction ? `<span class="dir ${r.direction === 'Incoming' ? 'in' : 'out'} ar" title="${r.direction}">${r.direction === 'Incoming' ? 'وارد' : 'صادر'}</span>` : '—'}</td>` : ''}
-        <td>${K.route(r.to, r.from)}</td><td class="num">${r.totals.requested}</td><td class="num">${r.totals.shipped}</td><td>${X.tosCell(r)}</td><td><div class="chips">${K.chip(r.status)}${r.partial ? K.chip('Partial', 'amber') : ''}</div>${K.sideStatus(r)}</td><td>${K.chip(r.receiving)}</td></tr>
+        <td>${K.route(r.to, r.from)}</td><td class="num">${r.totals.requested}</td><td class="num">${r.totals.shipped}</td><td>${X.tosCell(r)}</td><td><div class="chips">${K.chip(r.label)}</div>${K.sideStatus(r)}</td><td>${K.chip(r.receiving)}</td></tr>
         ${open ? `<tr class="detailRow"><td></td><td colspan="${withDirection ? 8 : 7}">${X.lineDetail(r)}<div class="row gap mt8">${btn('Open Details', 'drawer', { cls: 'sm ghost', icon: 'eye', data: { id: r.req.id } })}</div></td></tr>` : ''}`;
     }).join('') : `<tr><td colspan="10">${empty('لا توجد تحويلات مطابقة', '', 'history')}</td></tr>`}</tbody></table>`;
   }
@@ -221,10 +221,11 @@
   /** Compact per-line detail used in expandable rows (history, supervisor register). */
   X.lineDetail = function (r) {
     const s = S();
-    return `<table class="tbl inner"><thead><tr><th>Item Code</th><th>Item Name</th><th class="num">Requested</th><th class="num">Approved</th><th class="num">Transferred</th><th class="num">Received</th><th class="num">Rejected</th><th>Reason</th></tr></thead><tbody>
-      ${r.req.lines.map(l => { const m = PFT.lineMetrics(s, r.req, l); const reason = l.reason ? K.reasonText(l.reason, l.note) : (l.close ? K.reasonText(l.close.reason, l.close.note) : (m.remaining ? `<span class="chip c-amber soft ar">${m.remaining} للتحويل لاحقاً</span>` : ''));
-        const extra = m.instructed ? ` <span class="chip c-purple soft ar">+${m.instructed} بتوجيه المشرف</span>` : '';
-        return `<tr><td class="mono"><bdi dir="ltr">${l.code}</bdi></td><td>${esc(PFT.itemName(s, l.code))}</td><td class="num">${l.requested}</td><td class="num">${r.req.respondedAt ? m.approved : '—'}</td><td class="num">${m.shipped}</td><td class="num">${m.received}</td><td class="num ${m.rejected ? 'neg' : ''}">${r.req.respondedAt ? m.rejected : '—'}</td><td>${(reason || '<span class="faint">—</span>') + extra}</td></tr>`; }).join('')}</tbody></table>`;
+    return `<table class="tbl inner"><thead><tr><th>Item Code</th><th>Item Name</th><th class="num">Requested</th><th class="num">Approved</th><th class="num">Transferred</th><th class="num">Received</th><th class="num">Remaining Qty</th><th class="num">Rejected</th><th>Reason</th></tr></thead><tbody>
+      ${r.req.lines.map(l => { const m = PFT.lineMetrics(s, r.req, l); const reopened = (l.revisions || []).some(x => x.source === 'directive'); const left = Math.max(0, l.requested - m.received - m.inTransit);
+        const reason = reopened && l.reason ? `<s class="faint">${K.reasonText(l.reason, l.note)}</s> <span class="chip c-red soft ar">أُعيد بتوجيه من المشرف</span>` : l.reason ? K.reasonText(l.reason, l.note) : (l.close ? K.reasonText(l.close.reason, l.close.note) : (m.remaining ? `<span class="chip c-amber soft ar">${m.remaining} للتحويل لاحقاً</span>` : ''));
+        const extra = m.instructed && !reopened ? ` <span class="chip c-purple soft ar">+${m.instructed} بتوجيه المشرف</span>` : '';
+        return `<tr><td class="mono"><bdi dir="ltr">${l.code}</bdi></td><td>${esc(PFT.itemName(s, l.code))}</td><td class="num">${l.requested}</td><td class="num">${r.req.respondedAt ? m.approved : '—'}</td><td class="num">${m.shipped}</td><td class="num">${m.received}</td><td class="num ${left ? 'warnTxt' : ''}">${left}</td><td class="num ${m.rejected ? 'neg' : ''}">${r.req.respondedAt ? m.rejected : '—'}</td><td>${(reason || '<span class="faint">—</span>') + extra}</td></tr>`; }).join('')}</tbody></table>`;
   };
 
   function byItemTable(rows, search) {

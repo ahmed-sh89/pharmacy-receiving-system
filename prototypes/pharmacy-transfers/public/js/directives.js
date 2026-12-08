@@ -14,7 +14,7 @@
   });
   PFT.DIRECTIVE_STATUS = Object.freeze({ new: 'جديد', seen: 'تم الاطلاع', done: 'تم التنفيذ', superseded: 'استُبدل بتوجيه أحدث' });
 
-  const gapOf = (state, req, l) => PFT.instructGap(state, req, l);
+  const gapOf = (state, req, l) => PFT.lineGap(state, req, l);
   const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T00:00:00Z'));
 
   /** Stock check shared with INSTRUCT: the added quantity per code must fit the effective stock. */
@@ -73,7 +73,7 @@
         const adds = req.lines.map(l => ({ line: l, qty: gapOf(state, req, l) })).filter(a => a.qty > 0);
         if (!adds.length && !t.remaining) PFT.fail('NOTHING_TO_DO', 'لا توجد كمية متبقية لتنفيذها في هذا الطلب.', 'type');
         checkStock(state, req, adds);
-        adds.forEach(a => a.line.revisions.push({ adminId: d.id, qty: a.qty, at: ctx.now, source: 'directive' }));
+        adds.forEach(a => a.line.revisions.push({ directiveId: d.id, qty: a.qty, at: ctx.now, source: 'directive' }));
         d.lines = adds.map(a => ({ lineId: a.line.id, qty: a.qty }));
         d.effect = 'أصبحت كامل الكمية المطلوبة معتمدة وبانتظار رقم TO.';
       }
@@ -94,7 +94,7 @@
         chosen.forEach(x => { const l = req.lines.find(y => y.id === x.lineId); byCode[l.code] = (byCode[l.code] || 0) + x.qty; });
         Object.keys(byCode).forEach(code => { const c = PFT.policyCalc(state, req.toId, code, { exceptRequestId: req.id }); if (byCode[code] > c.effective) PFT.fail('OVER_STOCK', `${PFT.itemName(state, code)}: المتاح فعلياً ${c.effective} فقط.`, 'lines'); });
       } else checkStock(state, req, adds);
-      adds.forEach(a => a.line.revisions.push({ adminId: d.id, qty: a.qty, at: ctx.now, source: 'directive' }));
+      adds.forEach(a => a.line.revisions.push({ directiveId: d.id, qty: a.qty, at: ctx.now, source: 'directive' }));
       d.lines = chosen;
       d.effect = pending ? 'الكميات الموجهة معبأة مسبقاً في شاشة قرار الصيدلية.' : 'الكميات الموجهة معتمدة وبانتظار رقم TO.';
     } else if (type === 'REOPEN') {
@@ -105,7 +105,7 @@
       } else if (pending) PFT.fail('ALREADY_OPEN', 'الطلب ما زال مفتوحاً بانتظار قرار الصيدلية.', 'type');
       else if (!t.shipments.length) {
         req.lines.forEach(l => {
-          l.history.push({ at: ctx.now, approved: l.approved, decision: l.decision, reason: l.reason, note: l.note, adminId: d.id });
+          l.history.push({ at: ctx.now, approved: l.approved, decision: l.decision, reason: l.reason, note: l.note, directiveId: d.id });
           Object.assign(l, { decision: 'pending', approved: 0, reason: null, note: '', deferred: 0, closedQty: 0, close: null, revisions: [] });
         });
         req.respondedAt = null; req.respondedBy = null;
@@ -113,12 +113,12 @@
       } else {
         const adds = [];
         req.lines.forEach(l => {
-          if (l.closedQty) { l.history.push({ at: ctx.now, approved: l.approved, decision: l.decision, reason: l.reason, note: l.note, closedQty: l.closedQty, adminId: d.id }); l.closedQty = 0; l.close = null; }
+          if (l.closedQty) { l.history.push({ at: ctx.now, approved: l.approved, decision: l.decision, reason: l.reason, note: l.note, closedQty: l.closedQty, directiveId: d.id }); l.closedQty = 0; l.close = null; }
           const g = gapOf(state, req, l);
           if (g > 0) adds.push({ line: l, qty: g });
         });
         if (!adds.length && !PFT.requestTotals(state, req).remaining) PFT.fail('NOTHING_TO_DO', 'تم تحويل كامل الكمية المطلوبة؛ لا يوجد ما يُعاد فتحه.', 'type');
-        adds.forEach(a => a.line.revisions.push({ adminId: d.id, qty: a.qty, at: ctx.now, source: 'directive' }));
+        adds.forEach(a => a.line.revisions.push({ directiveId: d.id, qty: a.qty, at: ctx.now, source: 'directive' }));
         d.lines = adds.map(a => ({ lineId: a.line.id, qty: a.qty }));
         d.effect = 'عاد الطلب إلى خطوة «تحويل»: الكمية غير المحوَّلة مفتوحة من جديد بانتظار رقم TO.';
       }
@@ -128,6 +128,8 @@
       d.effect = 'تم إلغاء الطلب بقرار من المشرف.';
     }
 
+    // A directive on an unanswered request renews its reservation (the supervisor can change priority this way).
+    if (!req.cancelled && req.lines.some(l => l.decision === 'pending')) { req.reservedAt = ctx.now; req.reservationExpiredAt = null; }
     (state.directives || (state.directives = [])).forEach(x => { if (x.requestId === requestId && !x.supersededBy && PFT.directiveStatus(state, x) !== 'done') x.supersededBy = d.id; });
     state.directives.push(d);
     const qtyText = d.lines.length ? ` (${d.lines.map(x => `${PFT.itemName(state, req.lines.find(l => l.id === x.lineId).code)}: ${x.qty}`).join('، ')})` : '';

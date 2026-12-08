@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const PFT = root.PFT;
-  PFT.SCHEMA = 8;
+  PFT.SCHEMA = 9;
 
   function ean13(base12) {
     const s = base12.split('').reduce((t, d, i) => t + Number(d) * (i % 2 ? 3 : 1), 0);
@@ -50,8 +50,8 @@
     sales.P009['1087456'] = null; stock.P009['1087456'] = 20; // missing sales data → no recommendation
     return {
       schema: PFT.SCHEMA, createdAt: now,
-      meta: { seq: { request: 115, shipment: 40, audit: 0, notif: 0, bulk: 0, admin: 0, import: 0 }, to: { prefix: 'TO-', minDigits: 1 } },
-      policy: { template: 'sales', coverDays: 30, periodDays: days, minUnits: 2, categoryCover: {}, overrides: {}, staleAfterDays: 3, updatedAt: null, updatedBy: null }, policyHistory: [],
+      meta: { seq: { request: 115, shipment: 40, audit: 0, notif: 0, bulk: 0, import: 0 }, to: { prefix: 'TO-', minDigits: 1 } },
+      policy: { template: 'sales', coverDays: 30, periodDays: days, minUnits: 2, categoryCover: {}, overrides: {}, reservationHours: 24, staleAfterDays: 3, updatedAt: null, updatedBy: null }, policyHistory: [],
       pharmacies, accounts, products,
       stockData: { snapshotAt, lastUpdate: snapshotAt, records: stock },
       salesData: { period: { from, to, days }, lastUpdate: snapshotAt, records: sales },
@@ -166,17 +166,16 @@
       else recvAll(sh, acc(from), h - 20);
     });
 
-    // Administrative actions in each state.
-    PFT.adminAction(state, ctx('SUP', 92), { requestId: t120, type: 'CLARIFY', text: 'يرجى توضيح سبب رفض Augmentin بالكامل.' });
-    PFT.adminAction(state, ctx('SUP', 91), { requestId: t120, type: 'AUDIT', text: 'متابعة نمط رفض صيدلية 004 لأصناف المضادات الحيوية.' });
-    PFT.adminAction(state, ctx('SUP', 100), { requestId: t119, type: 'REVIEW', text: 'يرجى مراجعة كمية Nexium، المبيعات لديكم منخفضة.' });
-    PFT.adminAction(state, ctx('SUP', 36), { requestId: t122, type: 'INSTRUCT', text: 'يرجى تحويل 3 من Fevadol إلى صيدلية 003.', lines: [{ lineId: L(t122, 'Fevadol'), qty: 3 }], overReason: '' });
-    PFT.adminAction(state, ctx('SUP', 150), { requestId: t118, type: 'NOTE', text: 'شكراً لسرعة التنفيذ.' });
-
     // Supervisor directives (V3.1): one already acknowledged, one new on the demo pharmacy 001.
     PFT.issueDirective(state, ctx('SUP', 16), { requestId: t123, type: 'QTY', note: 'حوّلوا 2 من Zyrtec فقط اليوم، والباقي مع التوريد القادم.', lines: [{ lineId: L(t123, 'Zyrtec'), qty: 2 }] });
     PFT.ackDirective(state, ctx('A006', 15), { directiveId: state.directives[0].id });
     PFT.issueDirective(state, ctx('SUP', 3), { requestId: t124, type: 'EXECUTE', note: 'الصيدلية 005 تحتاج هذه الأصناف للمرضى اليوم.', due: now.slice(0, 10) });
+
+    // Cumulative example: partial first TO, then a supervisor directive for 3 more with a new TO (6 requested → 3 received, never 6 + 3).
+    const d3 = PFT.issueDirective(state, ctx('SUP', 36), { requestId: t122, type: 'QTY', note: 'حوّلوا 3 من Fevadol، الصيدلية 003 تحتاجها.', lines: [{ lineId: L(t122, 'Fevadol'), qty: 3 }] });
+    PFT.ackDirective(state, ctx('A005', 35), { directiveId: d3.id });
+    PFT.transferRemaining(state, ctx('A005', 30), { requestId: t122, to: 'TO-000562512', lines: [{ lineId: L(t122, 'Fevadol'), qty: 3 }] });
+    recvAll(shipOf(t122, 1), 'A003', 26);
 
     state.notifications.forEach(n => { if (Date.parse(n.at) < Date.parse(now) - 36 * 3600000) n.read = true; });
     return finish(state);

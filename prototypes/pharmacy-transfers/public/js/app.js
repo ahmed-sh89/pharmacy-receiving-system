@@ -79,7 +79,7 @@
   }
 
   const N_ICON = { NEW_REQUEST: ['inbox', 'blue'], TRANSFERRED: ['truck', 'purple'], PARTIAL: ['truck', 'amber'], APPROVED_LATER: ['check', 'green'], REJECTED: ['x', 'red'],
-    PICKED_UP: ['truck', 'purple'], RECEIVED: ['box', 'teal'], CLOSURE: ['flag', 'gray'], CANCELLED: ['x', 'gray'], DISCREPANCY: ['alert', 'red'], ADMIN: ['gavel', 'amber'], ADMIN_ANSWER: ['msg', 'blue'], BULK_INFO: ['layers', 'purple'], DIRECTIVE: ['gavel', 'red'] };
+    PICKED_UP: ['truck', 'purple'], RECEIVED: ['box', 'teal'], CLOSURE: ['flag', 'gray'], CANCELLED: ['x', 'gray'], DISCREPANCY: ['alert', 'red'], BULK_INFO: ['layers', 'purple'], DIRECTIVE: ['gavel', 'red'], RESERVATION_EXPIRED: ['clock', 'amber'], UNDO_ACCEPT: ['reset', 'amber'] };
   function notifPanel() {
     const all = PFT.notificationsFor(S(), ui.account), list = ui.notifTab === 'unread' ? all.filter(n => !n.read) : all;
     const unread = all.filter(n => !n.read).length;
@@ -135,7 +135,7 @@
     } else if (ui.modal === 'policy') {
       const { d, cur } = X.ruleDraft(s), tl = (k) => esc((PFT.TEMPLATES[k] || PFT.TEMPLATES.sales).label);
       title = 'حفظ معادلة المتاح؟';
-      body = `<div class="policyChange ar" dir="rtl"><div><span class="faint">القالب</span><b>${tl(cur.template)} ← ${tl(d.template)}</b></div><div><span class="faint">أيام التغطية</span><b>${cur.coverDays} ← ${d.coverDays}</b></div><div><span class="faint">الفترة</span><b>${cur.periodDays} ← ${d.periodDays}</b></div><div><span class="faint">الحد الأدنى</span><b>${cur.minUnits} ← ${d.minUnits}</b></div></div>${K.ar('سيتم إعادة حساب الكميات المقترحة لكل الصيدليات فوراً. الطلبات الحالية لا تتغير، والسلال التي تتجاوز الحد الجديد ستطلب التعديل قبل الإرسال.')}`;
+      body = `<div class="policyChange ar" dir="rtl"><div><span class="faint">القالب</span><b>${tl(cur.template)} ← ${tl(d.template)}</b></div><div><span class="faint">أيام التغطية</span><b>${cur.coverDays} ← ${d.coverDays}</b></div><div><span class="faint">الفترة</span><b>${cur.periodDays} ← ${d.periodDays}</b></div><div><span class="faint">الحد الأدنى</span><b>${cur.minUnits} ← ${d.minUnits}</b></div><div><span class="faint">مدة الحجز</span><b>${cur.reservationHours} ← ${d.reservationHours} ساعة</b></div></div>${K.ar('سيتم إعادة حساب الكميات المقترحة لكل الصيدليات فوراً. الطلبات الحالية لا تتغير، والسلال التي تتجاوز الحد الجديد ستطلب التعديل قبل الإرسال.')}`;
       actions = `${btn('Cancel', 'modalClose', { cls: 'ghost' })}${btn('Save Policy', 'savePolicy', { cls: 'primary', icon: 'check', id: 'confirmPolicy' })}`;
     } else return '';
     return `<div class="modalScrim${fresh('modal')}" data-act="modalBg"><div class="modal${fresh('modal2-' + ui.modal)}" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="modalBody">${body}</div><div class="row end gap mt12">${actions}</div></div></div>`;
@@ -224,7 +224,7 @@
     modalClose: () => { if (ui.modal === 'welcome') { ui.welcomed = true; X.persistUi(); } ui.modal = null; },
     modalBg: (el, ev) => { if (ev.target !== el) return false; ui.modal = null; },
     doFresh: () => {
-      store.freshTrial(); Object.assign(ui, { modal: null, drawer: null, dec: {}, more: {}, rec: {}, admin: {}, dir: {}, rule: null, forms: {}, err: {}, q: '', product: null, qty: {}, bulk: null, bulkView: null, phDetail: null, policy: null, views: {}, inc: {}, out: {}, hist: {}, navOpen: false });
+      store.freshTrial(); Object.assign(ui, { modal: null, drawer: null, dec: {}, more: {}, rec: {}, dir: {}, rule: null, forms: {}, err: {}, q: '', product: null, qty: {}, bulk: null, bulkView: null, phDetail: null, policy: null, views: {}, inc: {}, out: {}, hist: {}, navOpen: false });
       ui.sup = { period: '30' };
       switchTo('A001', true); setView('find');
       toast('بدأت تجربة جديدة', 'أنت الآن صيدلية 001. اتبع شريط «الآن».', 'blue');
@@ -232,7 +232,7 @@
     guideGo: (el) => { const d = el.dataset; if (d.acc) switchTo(d.acc, true); if (d.view) setView(d.view); if (d.req) { ui.drawer = d.req; ui.drawerFocus = d.focus || null; } ui.navOpen = false; },
     guideClose: () => store.mutate(st => { st.meta.guide = null; st.meta.guideDirective = null; st.meta.trial = false; }),
     doReset: () => {
-      store.reset(); Object.assign(ui, { modal: null, drawer: null, dec: {}, more: {}, rec: {}, admin: {}, dir: {}, rule: null, forms: {}, err: {}, q: '', product: null, qty: {}, bulk: null, bulkView: null, phDetail: null, policy: null, account: 'A001', views: {}, inc: {}, out: {}, hist: {} });
+      store.reset(); Object.assign(ui, { modal: null, drawer: null, dec: {}, more: {}, rec: {}, dir: {}, rule: null, forms: {}, err: {}, q: '', product: null, qty: {}, bulk: null, bulkView: null, phDetail: null, policy: null, account: 'A001', views: {}, inc: {}, out: {}, hist: {} });
       ui.sup = { period: '30' }; X.persistUi();
       toast('تمت إعادة ضبط بيانات العرض', 'تم استرجاع البيانات التجريبية الأصلية.', 'blue');
     },
@@ -246,7 +246,7 @@
       const r = S().requests.find(x => x.id === n.requestId);
       if (isSup()) setView('transfers'); else setView(r.toId === myPid() ? 'incoming' : 'outgoing');
       ui.drawer = n.requestId;
-      ui.drawerFocus = n.type === 'DIRECTIVE' ? 'directive' : n.type === 'ADMIN' || n.type === 'ADMIN_ANSWER' ? 'admin' : (n.shipmentId && !isSup() && r.fromId === myPid() ? 'receive' : null);
+      ui.drawerFocus = n.type === 'DIRECTIVE' ? 'directive' : (n.shipmentId && !isSup() && r.fromId === myPid() ? 'receive' : null);
     },
     copy: (el, ev) => {
       ev.stopPropagation();
@@ -345,4 +345,6 @@
   if (!ui.welcomed) ui.modal = 'welcome';
   X.persistUi();
   render();
+  // V3.2: release expired reservations while the page is open (both pharmacies are notified).
+  setInterval(() => { if (store.sweep()) render(); }, 60000);
 })(window);

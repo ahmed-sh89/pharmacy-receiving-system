@@ -53,26 +53,21 @@
   };
   PFT.driverStatus = (sh) => sh.pickup ? 'Picked Up by Driver' : (sh.receipts.length ? 'Pickup not recorded' : 'Waiting for Driver');
 
-  /** Administrative tracking kept separate from physical transfer states. */
-  PFT.adminSummary = (state, req) => {
-    const visible = (req.admin || []).filter(a => a.type !== 'AUDIT');
-    const states = visible.map(a => PFT.adminState(state, req, a));
-    if (states.includes('review')) return 'review';
-    if (states.includes('waiting')) return 'waiting';
-    return visible.some(a => a.type !== 'NOTE') ? 'done' : null;
-  };
-  PFT.openAdminFor = (state, req) => (req.admin || []).filter(a => ['CLARIFY', 'REVIEW', 'INSTRUCT'].includes(a.type) && PFT.adminState(state, req, a) !== 'done');
-
   PFT.requestRow = (state, req) => {
     const t = PFT.requestTotals(state, req);
     const status = PFT.overallStatus(state, req, t);
     const supplier = PFT.supplierStatus(state, req, t);
+    // V3.2 display status from the latest real state (KPIs keep the 5 exclusive statuses).
+    const reopened = req.lines.some(l => (l.revisions || []).some(x => x.source === 'directive'));
+    const stage = status === 'Pending Transfer' && !req.lines.some(l => l.decision === 'pending') && t.shipments.length && reopened ? 'additional' : '';
+    const label = stage ? 'Pending Additional' : status === 'Completed' && t.shipped < t.requested ? 'Partially Completed' : status;
     return {
-      req, totals: t, status, supplier, receiving: PFT.receivingStatus(state, req, t), admin: PFT.adminSummary(state, req),
+      label, stage, reopened,
+      req, totals: t, status, supplier, receiving: PFT.receivingStatus(state, req, t),
       partial: !req.cancelled && t.approved > 0 && t.shipped + t.remaining < t.requested,
       from: PFT.pharmacy(state, req.fromId), to: PFT.pharmacy(state, req.toId), itemCount: req.lines.length,
       tos: t.shipments.map(s => s.to), waitingDays: PFT.ageDays(req.createdAt, state.__now || req.createdAt),
-      supplierAction: supplier === 'Pending Transfer' || PFT.openAdminFor(state, req).length > 0,
+      supplierAction: supplier === 'Pending Transfer',
       receiveAction: t.shipments.some(s => PFT.shipmentOutstanding(s) > 0 && !s.resolution)
     };
   };
@@ -156,7 +151,7 @@
       if (f.bulk && r.bulkId !== f.bulk) return false;
       if (f.only === 'supplierAction' && !row.supplierAction) return false;
       if (f.only === 'receiveAction' && !row.receiveAction) return false;
-      if (f.only === 'admin' && !row.admin) return false;
+      if (f.only === 'admin' && !(state.directives || []).some(d => d.requestId === row.req.id)) return false;
       if (f.only === 'partial' && !row.partial) return false;
       if (s) {
         const hay = [r.id, r.bulkId, row.from.code, row.to.code, row.from.name, row.to.name, ...row.tos, ...r.lines.map(l => l.code + ' ' + PFT.itemName(state, l.code))].join(' ').toLowerCase();

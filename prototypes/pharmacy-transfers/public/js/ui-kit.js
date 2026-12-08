@@ -69,7 +69,7 @@
   /** Arabic companions for the English UI (English stays the primary LTR label; Arabic is a small RTL subtitle). */
   K.AR = {
     // navigation + page titles
-    'Find Stock': 'البحث عن الأصناف', 'New': 'جديد', 'Seen': 'تم الاطلاع', 'Done': 'تم التنفيذ', 'Supervisor Directives': 'توجيهات المشرف', 'Availability Rule': 'معادلة المتاح', 'Directive': 'التوجيه', 'Action': 'الإجراء', 'Due': 'المطلوب', 'Issued': 'أُرسل', 'Directive Qty': 'الكمية الموجهة', 'Available': 'المتاح', 'Transferred': 'المحوَّل', 'Daily Avg': 'متوسط يومي', 'Coverage': 'التغطية', 'Kept': 'يُحتفظ به', 'Category': 'الفئة', 'Override': 'تعديل يدوي', 'Usage': 'المبيعات/الاستهلاك', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
+    'Find Stock': 'البحث عن الأصناف', 'Pending Additional': 'بانتظار تحويل الكمية الإضافية', 'Partially Completed': 'مكتمل جزئيًا', 'Remaining Qty': 'المتبقي', 'New': 'جديد', 'Seen': 'تم الاطلاع', 'Done': 'تم التنفيذ', 'Supervisor Directives': 'توجيهات المشرف', 'Availability Rule': 'معادلة المتاح', 'Directive': 'التوجيه', 'Action': 'الإجراء', 'Due': 'المطلوب', 'Issued': 'أُرسل', 'Directive Qty': 'الكمية الموجهة', 'Available': 'المتاح', 'Transferred': 'المحوَّل', 'Daily Avg': 'متوسط يومي', 'Coverage': 'التغطية', 'Kept': 'يُحتفظ به', 'Category': 'الفئة', 'Override': 'تعديل يدوي', 'Usage': 'المبيعات/الاستهلاك', 'Transfer Cart': 'قائمة الطلب', 'Transfer Benefit': 'أثر التحويلات', 'Incoming Transfers': 'التحويلات الواردة', 'Outgoing Transfers': 'التحويلات الصادرة',
     'Transfer History': 'سجل التحويلات', 'Overview': 'نظرة عامة', 'Transfers': 'التحويلات', 'Pharmacies': 'الصيدليات', 'Bulk Transfer': 'التحويل الجماعي',
     'Data Management': 'إدارة البيانات', 'New Bulk Transfer': 'تحويل جماعي جديد', 'Review Bulk Transfer': 'مراجعة التحويل الجماعي',
     // KPIs
@@ -86,7 +86,7 @@
     'Date': 'التاريخ', 'From': 'من', 'To': 'إلى', 'Direction': 'من ← إلى', 'Type': 'النوع', 'Pharmacy': 'الصيدلية', 'Requesting Pharmacy': 'الصيدلية الطالبة', 'Item': 'الصنف',
     'Item Code': 'كود الصنف', 'Item Name': 'اسم الصنف', 'Items': 'الأصناف', 'Stock': 'الرصيد', 'Source Stock': 'رصيد المصدر', 'Sales': 'المبيعات', 'Qty': 'الكمية',
     'Requested Qty': 'الكمية المطلوبة', 'Transfer Qty': 'كمية التحويل', 'Transferred Qty': 'الكمية المحوَّلة', 'Difference': 'الفرق', 'Reason': 'السبب',
-    'Rejection Reason': 'سبب الرفض', 'Remaining': 'المتبقي', 'Suggested': 'المقترح', 'Suggested Qty': 'الكمية المقترحة', 'Units': 'الوحدات',
+    'Rejection Reason': 'سبب الرفض', 'Remaining': 'المتبقي', 'Suggested': 'المقترح', 'Suggested Qty': 'متاح الآن', 'Units': 'الوحدات',
     'Requested Units': 'الوحدات المطلوبة', 'Fulfillment': 'التلبية', 'Time': 'الوقت', 'By': 'بواسطة', 'Method': 'الطريقة', 'Result': 'النتيجة', 'Details': 'التفاصيل',
     'Batch': 'التشغيلة', 'Title': 'العنوان', 'Created': 'تاريخ الإنشاء', 'Approved': 'الاعتماد', 'Committed': 'التنفيذ', 'Open': 'فتح', 'Add': 'إضافة', 'Add Qty': 'كمية الإضافة',
     'Remove': 'حذف', 'Delete': 'حذف', 'Update': 'تحديث', 'Transfer Now': 'حوّل الآن', 'Instruct Qty': 'الكمية الموجَّهة', 'Over Reason': 'سبب الزيادة',
@@ -143,12 +143,22 @@
   /** Side status for rejected or reduced items: "مرفوض: السبب" / "مرفوض جزئياً: السبب". */
   K.sideStatus = (row) => {
     const req = row.req;
-    if (req.cancelled) return `<div class="sideSt gray">${K.ar('ملغي: ' + PFT.reasonLabel(PFT.CANCEL_REASONS, req.cancelled.reason))}</div>`;
-    const rej = req.lines.filter(l => l.reason || (l.close && l.close.reason));
+    if (req.cancelled) return `<div class="sideSt gray">${K.ar('ملغي: ' + PFT.cancelLabel(req.cancelled))}</div>`;
+    if (row.label === 'Completed' || row.stage === 'additional') return '';
+    // Lines reopened by a supervisor directive keep their old reason in history only.
+    const rej = req.lines.filter(l => (l.reason || (l.close && l.close.reason)) && PFT.lineMetrics(PFT.app.S(), req, l).rejected > 0);
     if (!rej.length || req.lines.some(l => l.decision === 'pending')) return '';
     const reasons = [...new Set(rej.map(l => PFT.reasonLabel(PFT.REASONS, l.reason || l.close.reason)))].join('، ');
     const all = row.totals.approved === 0 || (row.totals.shipped === 0 && row.totals.remaining === 0);
     return `<div class="sideSt">${K.ar((all ? 'مرفوض: ' : 'مرفوض جزئياً: ') + reasons)}</div>`;
+  };
+  /** V3.2 cumulative totals line: «مطلوب 10 · استُلم 5 + 3 = 8 · متبقي 2» (each shipment has its own TO). */
+  K.totalsLine = (row) => {
+    const s = PFT.app.S(), t = row.totals;
+    const parts = t.shipments.map(sh => PFT.sum(sh.receipts, r => PFT.sum(r.lines, x => x.qty))).filter(q => q > 0);
+    const left = Math.max(0, t.requested - t.received - t.inTransit);
+    const rec = parts.length > 1 ? `استُلم ${parts.join(' + ')} = ${t.received}` : `استُلم ${t.received}`;
+    return `<div class="totLine" dir="rtl" lang="ar"><span>مطلوب <b>${t.requested}</b></span><span>${rec.replace(/(\d+)$/, '<b>$1</b>')}</span>${t.inTransit ? `<span>في الطريق <b>${t.inTransit}</b></span>` : ''}<span class="${left ? 'tlWarn' : 'tlOk'}">متبقي <b>${left}</b></span></div>`;
   };
   /** Direction of the items, from the sending to the receiving pharmacy (transfer headers only). */
   K.route = (fromP, toP, cls) => `<span class="route2 ${cls || ''}" dir="rtl" lang="ar"><span class="rEnd"><small>من</small>${K.pharm(fromP)}</span><span class="rArrow" aria-label="إلى">←</span><span class="rEnd"><small>إلى</small>${K.pharm(toP)}</span></span>`;
@@ -162,11 +172,10 @@
     <b class="kVal" data-count="${esc(count || ('k-' + label))}">${value == null ? '—' : value}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
   K.kpis = (list, cls) => `<div class="kpis ${cls || ''}" style="--n:${list.length}">${list.map(K.kpi).join('')}</div>`;
 
-  const ST = { 'Pending Transfer': 'amber', 'Awaiting Delivery': 'purple', 'Completed': 'green', 'Rejected': 'red', 'Cancelled': 'gray',
+  const ST = { 'Pending Additional': 'amber', 'Partially Completed': 'teal', 'Pending Transfer': 'amber', 'Awaiting Delivery': 'purple', 'Completed': 'green', 'Rejected': 'red', 'Cancelled': 'gray',
     'Not Transferred': 'gray', 'Partially Received': 'amber', 'Received': 'teal', 'Received · Difference': 'amber', '—': 'none',
     'Waiting for Driver': 'gray', 'Picked Up by Driver': 'purple', 'Pickup not recorded': 'none' };
   K.chip = (s, tone) => { if (s === '—') return '<span class="faint">—</span>'; const a = K.arOf(s); return `<span class="chip c-${tone || ST[s] || 'gray'}${a ? ' arChip' : ''}" data-en="${esc(s)}" title="${esc(s)}"${a ? ' dir="rtl" lang="ar"' : ''}>${esc(a || s)}</span>`; };
-  K.adminChip = (key) => key ? `<span class="chip c-${key === 'done' ? 'green' : 'amber'} ar" dir="rtl">${esc(PFT.ADMIN_STATE[key])}</span>` : '';
   K.bulkTag = (req) => (req.bulkId ? `<span class="tag t-purple" title="Supervisor bulk transfer">${I('layers')}${esc(req.bulkId)}</span>` : '') + K.dirTag(req);
   /** «المطلوب: نهاية اليوم» when the due date is today, else «المطلوب: <date>». */
   K.dueText = (due) => { const t = PFT.app && PFT.app.now ? PFT.app.now().slice(0, 10) : ''; return due === t ? 'المطلوب: نهاية اليوم' : 'المطلوب: ' + due; };
