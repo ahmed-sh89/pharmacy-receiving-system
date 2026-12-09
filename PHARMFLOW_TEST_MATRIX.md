@@ -1,3 +1,13 @@
+## Delta V4 single-snapshot migration — Staging — 9 December 2026
+
+| Check | Result |
+|---|---|
+| PGlite: both migrations applied in order; scope, tab/space normalization, closed orders excluded but stored, isolation, keyset pagination, safe_cursor, late commit, single-statement assertion | PASS 6/6 (test fix: the tab case used a literal backslash-t, now a real tab) |
+| Client, startup and receiving suites (delta-v4 client, startup-parallel, startup-hydration, hydration-lifecycle, simplification, unassigned, critical-repair, consolidation) | PASS 85/85 |
+| History, reports, archive, extra, handheld and sync suites | 220/224; the same 4 failures exist without this change |
+| Staging live: migration recorded, deployed body, ACL, V4 vs V3 (11 = 11, 0 missing, 0 extra), pages 4+4+3, isolation (own allowed; other pharmacy, expired token, unknown session denied 42501) | PASS (read-only, rolled back) |
+| Staging security advisors after migration | No new findings |
+
 ## Startup parallelization — READY FOR TEST (Staging) — 9 December 2026
 
 | Check | Result |

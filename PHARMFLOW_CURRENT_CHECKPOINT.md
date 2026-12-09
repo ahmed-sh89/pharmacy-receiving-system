@@ -1,5 +1,13 @@
 # PharmFlow current checkpoint — 8 December 2026
 
+## Delta V4 single-snapshot forward migration — applied on Staging — 9 December 2026
+
+- New migration `supabase/migrations/20261209001447_receiving_workspace_delta_v4_single_snapshot.sql` (created with `supabase migration new`, file version renamed to the version Staging recorded). It replaces `list_pharmflow_workspace_transactions_delta_v4` so the Active Order Manifest and workspace generation are read in one SQL statement (scalar subqueries). Signature, response, `SECURITY DEFINER`, `search_path=''`, `VOLATILE`, grants and comment unchanged.
+- `20261209000000_receiving_workspace_delta_v4.sql` restored to the version that was applied, so an applied migration is never edited.
+- Staging `tovkcakucyagvbzvlnks`: recorded as `20261209001447 receiving_workspace_delta_v4_single_snapshot`; deployed body verified (one-statement read present, old two-statement read absent); EXECUTE authenticated only. Security advisors: no new findings (53/14/215/1 before and after).
+- Known drift: Staging also records the earlier intermediate entries `..._active_array` and `..._materialized_scope` (applied via MCP before the repository file was finalized). Production needs only the two repository files, with separate owner approval.
+- Production untouched.
+
 ## Startup parallelization — READY FOR TEST on Staging — 9 December 2026
 
 - **Root cause (owner measurement 3.085 s refresh, Staging logs):** six dependent startup round trips (claim → context → permissions → generation → manifest → V4), about 350–500 ms each from Riyadh, while database time was about 48 ms in total.

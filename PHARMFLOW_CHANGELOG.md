@@ -1,3 +1,7 @@
+## 9 December 2026 — Delta V4 single-snapshot migration (Staging only)
+
+Forward migration `20261209001447_receiving_workspace_delta_v4_single_snapshot.sql` applied to Staging: manifest and workspace generation are read in one statement. No contract, permission or data change. Production untouched.
+
 ## 9 December 2026 — Parallel startup requests (Staging only)
 
 Startup sends independent authority reads together (claim with context; generation, manifest and the first receiving page together) with a revision and generation consistency check. No database change. READY FOR TEST.

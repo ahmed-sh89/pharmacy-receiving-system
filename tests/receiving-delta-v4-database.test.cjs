@@ -8,6 +8,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const MIGRATION = path.join(__dirname, "../supabase/migrations/20261209000000_receiving_workspace_delta_v4.sql");
+// Forward fix applied after MIGRATION: manifest and generation in one snapshot.
+const SNAPSHOT_FIX = path.join(__dirname, "../supabase/migrations/20261209001447_receiving_workspace_delta_v4_single_snapshot.sql");
 const PH = "00000000-0000-4000-8000-000000000084";
 const OTHER = "00000000-0000-4000-8000-000000000099";
 
@@ -39,6 +41,7 @@ async function database() {
         CREATE INDEX ON public.pharmflow_receiving_transactions_v1 (pharmacy_id, created_at, transaction_id);
     `);
     await db.exec(fs.readFileSync(MIGRATION, "utf8"));
+    await db.exec(fs.readFileSync(SNAPSHOT_FIX, "utf8"));
     return db;
 }
 
@@ -73,7 +76,7 @@ async function call(db, pharmacy, afterAt = null, afterId = null, limit = 1000, 
 test("V4 returns active-order rows plus every orderless row; closed orders stay stored but are not returned", async () => {
     const db = await database();
     try {
-        await setManifest(db, ["TO-000574437", { id: "f2", documentId: "", orderNumber: " to-\\t000574613 " }]);
+        await setManifest(db, ["TO-000574437", { id: "f2", documentId: "", orderNumber: " to-\t000574613 " }]);
         await insert(db, PH, "a1", "TO-000574437", 1, 5);
         await insert(db, PH, "a2", "to-000574437 ", 2, 2);           // same order, different spacing/case
         await insert(db, PH, "b1", "TO-000574613", 3, 4);            // orderNumber fallback in manifest
@@ -175,8 +178,8 @@ test("safe_cursor stops at an in-flight transaction horizon so a late commit is 
     } finally { await db.close(); }
 });
 
-test("migration is additive: one new SECURITY DEFINER read function, authenticated only, V3 untouched", () => {
-    const sql = fs.readFileSync(MIGRATION, "utf8");
+for (const file of [MIGRATION, SNAPSHOT_FIX]) test(`${path.basename(file)} is additive: one SECURITY DEFINER read function, authenticated only, V3 untouched`, () => {
+    const sql = fs.readFileSync(file, "utf8");
     const code = sql.replace(/--[^\n]*/g, "");
     assert.match(code, /SECURITY DEFINER/);
     assert.match(code, /SET search_path = ''/);
@@ -186,6 +189,6 @@ test("migration is additive: one new SECURITY DEFINER read function, authenticat
     assert.doesNotMatch(code, /\b(INSERT|UPDATE|DELETE|TRUNCATE|ALTER TABLE|DROP|CREATE (TABLE|INDEX|POLICY))\b/i);
     assert.doesNotMatch(code, /list_pharmflow_cloud_transactions_delta_v3/);
     assert.match(code, /require_access\(\s*p_pharmacy_id, 'RECEIVING'/);
-    assert.match(code, /SELECT\s+\(SELECT mm\.manifest[\s\S]*?\)\s*,\s*\(SELECT mm\.revision[\s\S]*?INTO v_manifest, v_revision, v_manifest_generation, v_generation;/,
+    if (file === SNAPSHOT_FIX) assert.match(code, /SELECT\s+\(SELECT mm\.manifest[\s\S]*?\)\s*,\s*\(SELECT mm\.revision[\s\S]*?INTO v_manifest, v_revision, v_manifest_generation, v_generation;/,
         "manifest and workspace generation are read by one SQL statement/snapshot");
 });
