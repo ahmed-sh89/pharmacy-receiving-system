@@ -1,3 +1,12 @@
+## Final closure — 9 December 2026
+
+| Check | Result |
+|---|---|
+| Owner manual test on Production `aee60f1`: scan → X → re-upload of TO-000446603 starts at zero | USER VERIFIED — PASS |
+| Read-only audit: old cycle `CLOSED`, distinct new cycle, old rows keep their cycle, 0 rows in the new cycle, Reset archive rows intact, no Reset/deletion after 16:30:42 UTC | PASS |
+| Page load performance on Production | USER VERIFIED — ACCEPTED |
+| Order Cycle Identity / Page Load Performance | DONE |
+
 ## Order Cycle Identity browser fix — 9 December 2026
 
 | Check | Result |

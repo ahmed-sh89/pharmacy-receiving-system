@@ -22,6 +22,7 @@ Never assume a recorded SHA is current. Never revive reverted or superseded expe
 - **Investigation**: targeted read-only diagnostics. No Production writes to reproduce a bug.
 - **«موافق staging»**: implement on a dedicated branch, run focused and risk-based tests, deploy to Staging, and return the stable Preview URL.
 - **«موافق production» / «نفذ على production مباشرة»**: implement, test and release directly through the protected PR workflow, without waiting for manual Staging acceptance. Branch from verified `main`, keep the change isolated, pass the required checks, merge through the PR, verify the Pages deploy and smoke-test, then report.
+- **Baseline (permanent):** every task starts from the verified live Production `main` HEAD on a new dedicated branch. Never start from an old feature/Staging branch, a checkpoint SHA or an unverified local copy (Decision Register, 9 Dec 2026).
 - Always requires **separate explicit approval**: Production database migrations or data changes, destructive operations, Edge Function deploys, and Auth, grant, RLS or security-setting changes.
 - Never bypass branch protection or essential tests. Do not ask again for steps already authorized. Before resuming an interrupted release, revalidate `main` and the environment.
 - Status flow: PLANNED → IN DEVELOPMENT → READY FOR TEST → USER VERIFIED → DONE. Nothing is DONE before the owner reports PASS.

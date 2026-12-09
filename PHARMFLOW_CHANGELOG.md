@@ -1,3 +1,7 @@
+## 9 December 2026 — Closure: Order Cycle Identity and Page Load Performance USER VERIFIED — DONE
+
+Owner PASS on Production `aee60f1`; read-only audit of TO-000446603 confirms a new cycle with 0 receipts, earlier receipts kept with their own cycle, Reset archive intact. Page load performance accepted. Permanent rule recorded: every task starts from verified Production `main`.
+
 ## 9 December 2026 — Order Cycle Identity browser fix (X / Close Order → re-upload)
 
 A re-uploaded order now starts at zero on every PC, immediately and after sync. The browser counts a confirmed receipt only for a verified current cycle, keeps cycle identity on local receipts, reads the new cycle right after upload/Close, removes the closed order's confirmed receipts from the browser copy only, and holds queued scans of an ended cycle for review instead of sending them into the new cycle. No database change.
