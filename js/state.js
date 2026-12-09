@@ -856,6 +856,17 @@ function addReceivingTransaction(
 
     };
 
+    /* Order Cycle Identity: keep the server cycle, the server save time and
+       the cycle this device knew when it recorded the scan. Without them an
+       earlier-cycle receipt cannot be told apart from a current one. */
+    if(transaction.orderCycleId) record.orderCycleId=toSafeString(transaction.orderCycleId);
+    if(transaction.syncCreatedAt) record.syncCreatedAt=toSafeString(transaction.syncCreatedAt);
+    if(transaction.scanCycleId) record.scanCycleId=toSafeString(transaction.scanCycleId);
+    if(transaction.cycleHold===true){
+        record.cycleHold=true;
+        record.cycleHoldReason=toSafeString(transaction.cycleHoldReason||"");
+    }
+
 
     AppState.workspace
         .receivingHistory

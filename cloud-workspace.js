@@ -199,6 +199,7 @@ const PharmFlowCloudWorkspace = {
        { ORDER: {cycleId, startedAt} }. A re-uploaded order number is a new
        cycle and never inherits receipts of an earlier cycle. */
     orderCycles:{},
+    orderCyclesPharmacyId:null,
     receivingAuthorityScope:null,
     manifestMetaBusy:false,
     /* B10 Clean16 — one adaptive READ scheduler + foreground de-duplication.
@@ -363,6 +364,60 @@ function queueCloudWorkspaceTransaction(tx){
     flushCloudWorkspaceQueue();
 }
 
+/* A new scan records the order cycle this device has verified at that moment
+   (scanCycleId), on the queued copy and on the local receipt. Re-queued older
+   receipts keep whatever they already carry and are never re-stamped. */
+function queueNewReceivingTransaction(tx){
+    if(!tx || PharmFlowCloudWorkspace.applyingRemote) return;
+    if(tx.cloudSynced!==true && !tx.scanCycleId && tx.unassigned!==true){
+        const order=normalizeOrderNumber(tx.selectedOrderNumber||tx.orderId||tx.orderNumber||"");
+        const cycle=order?verifiedCurrentOrderCycle(order):null;
+        if(cycle?.cycleId){
+            tx.scanCycleId=cycle.cycleId;
+            const local=(AppState?.workspace?.receivingHistory||[])
+                .find(row=>row.transactionId===tx.transactionId);
+            if(local && !local.scanCycleId) local.scanCycleId=cycle.cycleId;
+        }
+    }
+    queueCloudWorkspaceTransaction(tx);
+}
+
+/* Upload decision for a queued receipt (V4 only; V3 fallback unchanged):
+   SEND, DEFER (cycle not verified yet; stays queued) or HOLD (the order cycle
+   the scan belongs to has ended or been replaced; stays queued for review and
+   is never sent into a later cycle). */
+function receivingQueuedTxCycleDecision(tx){
+    if(tx?.cycleHold===true) return "HOLD";
+    if(!receivingOrderCycleV4Mode() || tx?.unassigned===true) return "SEND";
+    const order=normalizeOrderNumber(tx?.selectedOrderNumber||tx?.orderId||tx?.orderNumber||"");
+    if(!order || !tx?.scanCycleId) return "SEND";
+    const cycle=verifiedCurrentOrderCycle(order);
+    if(cycle) return cycle.cycleId===tx.scanCycleId ? "SEND" : "HOLD";
+    return receivingOrderCyclesCoverLocalManifest() && !getActiveReceivingOrderSetForCloud().has(order)
+        ? "HOLD" : "DEFER";
+}
+
+function holdQueuedReceivingTransactions(ids,reason){
+    const wanted=new Set([...ids].map(value=>toSafeString(value)).filter(Boolean));
+    if(!wanted.size) return;
+    const queue=readCloudQueue();
+    let changed=false;
+    for(const row of queue){
+        if(row && wanted.has(toSafeString(row.transactionId)) && row.cycleHold!==true){
+            row.cycleHold=true;
+            row.cycleHoldReason=reason;
+            changed=true;
+        }
+    }
+    if(changed) writeCloudQueue(queue);
+    for(const row of (AppState?.workspace?.receivingHistory||[])){
+        if(row && wanted.has(toSafeString(row.transactionId)) && row.cloudSynced!==true && row.cycleHold!==true){
+            row.cycleHold=true;
+            row.cycleHoldReason=reason;
+        }
+    }
+}
+
 function removeCloudQueueTransactions(transactionIds){
     const ids=new Set(
         (transactionIds||[])
@@ -478,6 +533,8 @@ async function flushCloudWorkspaceQueue(){
 
         let syncedAny=false;
         let failedInPass=false;
+        const deferred=new Set();
+        PharmFlowCloudWorkspace.receivingQueueDeferred=deferred;
 
         /* Small controlled concurrency keeps a burst of 50–100 +/- actions
            responsive without launching one independent flush per click. */
@@ -488,12 +545,25 @@ async function flushCloudWorkspaceQueue(){
             cloudWorkspacePharmacyId()===pharmacyId
         ){
             const latestQueue=readCloudQueue();
+            const held=[];
+            const sendable=latestQueue.filter(row=>{
+                const id=toSafeString(row?.transactionId||"");
+                if(deferred.has(id) || row?.cycleHold===true) return false;
+                const decision=receivingQueuedTxCycleDecision(row);
+                if(decision==="HOLD") held.push(id);
+                else if(decision==="DEFER") deferred.add(id);
+                return decision==="SEND";
+            });
+            if(held.length){
+                holdQueuedReceivingTransactions(held,"ORDER_CYCLE_CHANGED");
+                Logger.warn("Queued receipts held: their order cycle ended",{count:held.length});
+            }
 
-            if(!latestQueue.length){
+            if(!sendable.length){
                 break;
             }
 
-            const chunk=latestQueue.slice(0,CHUNK_SIZE);
+            const chunk=sendable.slice(0,CHUNK_SIZE);
 
             const results=await Promise.all(
                 chunk.map(async tx=>{
@@ -547,7 +617,9 @@ async function flushCloudWorkspaceQueue(){
             }
         }
 
-        const remaining=readCloudQueue();
+        const queued=readCloudQueue();
+        const heldCount=queued.filter(row=>row?.cycleHold===true).length;
+        const remaining=queued.filter(row=>row?.cycleHold!==true);
 
         if(syncedAny){
             saveWorkspaceSnapshot?.();
@@ -556,14 +628,19 @@ async function flushCloudWorkspaceQueue(){
         if(remaining.length){
             setCloudWorkspaceStatus(
                 navigator.onLine ? "syncing" : "offline",
-                `${remaining.length} receiving change(s) pending`
+                `${remaining.length} receiving change(s) pending`+
+                    (heldCount?` • ${heldCount} held for review`:"")
             );
 
             return false;
         }
 
         PharmFlowCloudWorkspace.lastReceivingSyncError=null;
-        setCloudWorkspaceStatus("synced","Receiving synchronized");
+        /* Held receipts stay in this device's queue (never sent into a later
+           order cycle, never discarded); they do not block other sync work. */
+        setCloudWorkspaceStatus("synced",heldCount
+            ? `Receiving synchronized • ${heldCount} receipt(s) held for review`
+            : "Receiving synchronized");
 
         return !failedInPass;
     })();
@@ -576,9 +653,11 @@ async function flushCloudWorkspaceQueue(){
 
         /* A new transaction may have arrived between the final queue read and
            promise teardown. Immediately start one more pass if needed. */
+        const deferred=PharmFlowCloudWorkspace.receivingQueueDeferred||new Set();
         if(
             navigator.onLine &&
-            readCloudQueue().length &&
+            readCloudQueue().some(row=>row?.cycleHold!==true &&
+                !deferred.has(toSafeString(row?.transactionId||""))) &&
             cloudWorkspacePharmacyId()
         ){
             setTimeout(()=>flushCloudWorkspaceQueue(),0);
@@ -653,6 +732,7 @@ function resetRuntimeForAuthenticatedContextChange(newScope){
         PharmFlowCloudWorkspace.receivingDeltaV4Unavailable=false;
         PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=null;
         PharmFlowCloudWorkspace.orderCycles={};
+        PharmFlowCloudWorkspace.orderCyclesPharmacyId=null;
         PharmFlowCloudWorkspace.receivingAuthorityScope=null;
         PharmFlowCloudWorkspace.startupAuthorityScope=null;
         PharmFlowCloudWorkspace.manifestBootstrapPromise=null;
@@ -2274,22 +2354,101 @@ const RECEIVING_DELTA_V4_RPC="list_pharmflow_workspace_transactions_delta_v4";
 const RECEIVING_DELTA_V4_PAGE_LIMIT=1000;
 const RECEIVING_DELTA_V4_MAX_PASSES=3;
 
-/* Order Cycle Identity (approved rule). A receipt of an active order belongs
-   to its current cycle when it carries that cycle id or, for receipts written
-   before cycle identity, when the server stored it at or after the cycle
-   start. Orderless receipts, orders without a known cycle (V3 fallback,
-   pre-migration server) and local receipts not yet confirmed are kept. */
+/* Order Cycle Identity (approved rule). A receipt of an active order counts
+   only for that order's current cycle.
+   V4 (fail closed): the current cycle must be verified on this device, i.e.
+   read from the server for the very order files this device shows (a
+   re-uploaded order has a new file id, so its old cycle is never trusted).
+   A confirmed receipt counts only with positive evidence: its server cycle
+   id, its server save time inside the cycle, or the verified cycle this
+   device recorded when it scanned it. A local receipt not yet confirmed
+   counts unless it belongs to another cycle or is held for review.
+   V3 fallback (pre-migration server): unchanged legacy rule. */
+const ORDER_CYCLE_MAP_STORAGE_PREFIX="pharmflow.orderCycles.v1.";
+
+function receivingOrderCycleV4Mode(){
+    return PharmFlowCloudWorkspace.receivingDeltaV4Unavailable!==true;
+}
+
+function receivingLocalOrderFileSignature(order){
+    return (Array.isArray(AppState?.workspace?.orderFiles)?AppState.workspace.orderFiles:[])
+        .filter(file=>normalizeOrderNumber(file?.documentId||file?.orderNumber||"")===order)
+        .map(file=>toSafeString(file?.id||""))
+        .filter(Boolean)
+        .sort()
+        .join("|");
+}
+
+/* The verified map is cached per pharmacy so an offline reload keeps showing
+   confirmed receipts of unchanged orders; every V4 pass replaces it. */
+function receivingOrderCycleMap(){
+    const cloud=PharmFlowCloudWorkspace;
+    const pharmacyId=cloudWorkspacePharmacyId();
+    if(pharmacyId && cloud.orderCyclesPharmacyId!==pharmacyId){
+        cloud.orderCyclesPharmacyId=pharmacyId;
+        if(!Object.keys(cloud.orderCycles||{}).length){
+            let stored={};
+            try{ stored=JSON.parse(localStorage.getItem(ORDER_CYCLE_MAP_STORAGE_PREFIX+pharmacyId)||"{}")||{}; }
+            catch(_){ stored={}; }
+            cloud.orderCycles=stored && typeof stored==="object" && !Array.isArray(stored) ? stored : {};
+        }
+    }
+    return cloud.orderCycles||{};
+}
+
+function persistReceivingOrderCycleMap(){
+    const pharmacyId=PharmFlowCloudWorkspace.orderCyclesPharmacyId||cloudWorkspacePharmacyId();
+    if(!pharmacyId) return;
+    try{ localStorage.setItem(ORDER_CYCLE_MAP_STORAGE_PREFIX+pharmacyId,JSON.stringify(PharmFlowCloudWorkspace.orderCycles||{})); }
+    catch(_){}
+}
+
+function verifiedCurrentOrderCycle(order){
+    const entry=receivingOrderCycleMap()[order];
+    if(!entry?.cycleId || !entry.files) return null;
+    return entry.files===receivingLocalOrderFileSignature(order) ? entry : null;
+}
+
+/* True when the last applied V4 cycle map was read for exactly the active
+   orders and files this device shows now. */
+function receivingOrderCyclesCoverLocalManifest(){
+    const cloud=PharmFlowCloudWorkspace;
+    return !!cloud.orderCyclesLocalSignature &&
+        cloud.orderCyclesLocalSignature===receivingLocalManifestSignature();
+}
+
+function receivingLocalManifestSignature(){
+    return JSON.stringify([...getActiveReceivingOrderSetForCloud()].sort()
+        .map(order=>[order,receivingLocalOrderFileSignature(order)]));
+}
+
 function receivingTxInCurrentOrderCycle(tx){
     const order=normalizeOrderNumber(tx?.selectedOrderNumber||tx?.orderId||tx?.orderNumber||"");
     if(!order) return true;
-    const cycle=PharmFlowCloudWorkspace.orderCycles?.[order];
-    if(!cycle?.cycleId) return true;
+    if(!receivingOrderCycleV4Mode()){
+        const cycle=PharmFlowCloudWorkspace.orderCycles?.[order];
+        if(!cycle?.cycleId) return true;
+        if(tx?.orderCycleId) return tx.orderCycleId===cycle.cycleId;
+        if(tx?.syncCreatedAt && cycle.startedAt){
+            const stored=Date.parse(tx.syncCreatedAt),started=Date.parse(cycle.startedAt);
+            if(Number.isFinite(stored) && Number.isFinite(started)) return stored>=started;
+        }
+        return true;
+    }
+    if(tx?.cycleHold===true) return false;
+    const cycle=verifiedCurrentOrderCycle(order);
+    if(tx?.cloudSynced!==true){
+        if(!tx?.scanCycleId) return true;
+        return !!cycle && tx.scanCycleId===cycle.cycleId;
+    }
+    if(!cycle) return false;
     if(tx?.orderCycleId) return tx.orderCycleId===cycle.cycleId;
     if(tx?.syncCreatedAt && cycle.startedAt){
         const stored=Date.parse(tx.syncCreatedAt),started=Date.parse(cycle.startedAt);
         if(Number.isFinite(stored) && Number.isFinite(started)) return stored>=started;
     }
-    return true;
+    if(tx?.scanCycleId) return tx.scanCycleId===cycle.cycleId;
+    return false;
 }
 
 function receivingOrderCyclesFromPage(page){
@@ -2302,16 +2461,41 @@ function receivingOrderCyclesFromPage(page){
     return cycles;
 }
 
-/* Called on the first page of a full (non-resumed) V4 pass, which re-reads
-   every current-cycle receipt. Local confirmed receipts of an order whose
-   cycle is new to this PC and that do not carry that cycle are dropped from
-   the local workspace copy (the server ledger keeps them, untouched); the
-   pass restores every receipt that belongs to the current cycle. */
-function applyReceivingOrderCycles(cycles){
-    const previous=PharmFlowCloudWorkspace.orderCycles||{};
-    PharmFlowCloudWorkspace.orderCycles=cycles;
+/* Called on the first page of every V4 pass. A cycle is verified for the
+   local order files only when the page was read for the same manifest
+   revision and the same active orders this device shows; otherwise an
+   unchanged cycle keeps its earlier verification and a new cycle stays
+   unverified until the next consistent pass.
+   Confirmed local receipts of an order whose cycle is new to this PC and that
+   do not carry that cycle are dropped from the local workspace copy (the
+   server ledger keeps them, untouched); the pass restores every receipt that
+   belongs to the current cycle. Returns true when counts must be rebuilt. */
+function applyReceivingOrderCycles(cycles,page=null){
+    const cloud=PharmFlowCloudWorkspace;
+    const previous=receivingOrderCycleMap();
+    const consistent=!!page && receivingDeltaV4MatchesLocalOrders(page) &&
+        Number(page?.manifest_revision||0)===Number(cloud.activeManifestRevision||0);
+    let verificationChanged=false;
+    for(const [order,entry] of Object.entries(cycles)){
+        const before=previous[order];
+        if(consistent) entry.files=receivingLocalOrderFileSignature(order)||null;
+        else if(before?.cycleId===entry.cycleId && before?.files) entry.files=before.files;
+        else entry.files=null;
+        if((before?.cycleId||null)!==entry.cycleId || (before?.files||null)!==entry.files) verificationChanged=true;
+    }
+    if(Object.keys(previous).some(order=>!cycles[order])) verificationChanged=true;
+    cloud.orderCycles=cycles;
+    cloud.orderCyclesLocalSignature=consistent ? receivingLocalManifestSignature() : null;
+    persistReceivingOrderCycleMap();
+    if(verificationChanged && typeof setTimeout==="function"){
+        // Receipts waiting for a verified cycle can continue now.
+        setTimeout(()=>{
+            if(readCloudQueue().length) flushCloudWorkspaceQueue();
+            window.PharmFlowReceivingScanQueue?.resume?.();
+        },0);
+    }
     const changed=new Set(Object.keys(cycles).filter(order=>previous[order]?.cycleId!==cycles[order].cycleId));
-    if(!changed.size || !Array.isArray(AppState?.workspace?.receivingHistory)) return false;
+    if(!changed.size || !Array.isArray(AppState?.workspace?.receivingHistory)) return verificationChanged;
     const before=AppState.workspace.receivingHistory.length;
     AppState.workspace.receivingHistory=AppState.workspace.receivingHistory.filter(tx=>{
         const order=normalizeOrderNumber(tx?.selectedOrderNumber||tx?.orderId||tx?.orderNumber||"");
@@ -2319,7 +2503,90 @@ function applyReceivingOrderCycles(cycles){
         if(tx?.orderCycleId) return tx.orderCycleId===cycles[order].cycleId;
         return tx?.cloudSynced!==true;
     });
-    return AppState.workspace.receivingHistory.length!==before;
+    const dropped=AppState.workspace.receivingHistory.length!==before;
+    if(dropped && typeof rebuildStateIndexes==="function") rebuildStateIndexes();
+    return dropped || verificationChanged;
+}
+
+/* X / Close Order: the order left the Active Order Manifest on the server.
+   Its confirmed receipts are removed from this browser's workspace copy only
+   (the server ledger keeps every row). Its receipts not yet confirmed are
+   kept with their original order and held for review, so a later upload of
+   the same order number can never take them over. */
+function releaseClosedOrderLocalReceipts(orderNumber){
+    const order=normalizeOrderNumber(orderNumber||"");
+    const result={removed:0,held:0};
+    if(!order || !Array.isArray(AppState?.workspace?.receivingHistory)) return result;
+    const orderOf=tx=>normalizeOrderNumber(tx?.selectedOrderNumber||tx?.orderId||tx?.orderNumber||"");
+    const hold=new Set();
+    AppState.workspace.receivingHistory=AppState.workspace.receivingHistory.filter(tx=>{
+        if(tx?.unassigned===true || orderOf(tx)!==order) return true;
+        if(tx?.cloudSynced===true){ result.removed++; return false; }
+        if(tx?.transactionId) hold.add(tx.transactionId);
+        return true;
+    });
+    for(const row of readCloudQueue()){
+        if(row?.unassigned!==true && orderOf(row)===order && row?.transactionId) hold.add(row.transactionId);
+    }
+    result.held=hold.size;
+    holdQueuedReceivingTransactions(hold,"ORDER_CLOSED");
+    const cycles=receivingOrderCycleMap();
+    if(cycles[order]){ delete cycles[order]; persistReceivingOrderCycleMap(); }
+    PharmFlowCloudWorkspace.orderCyclesLocalSignature=null;
+    if(result.removed && typeof rebuildStateIndexes==="function") rebuildStateIndexes();
+    rebuildReceivingQuantitiesFromLedger();
+    saveWorkspaceSnapshot?.();
+    return result;
+}
+
+/* Read the authoritative V4 cycle state now (after upload and Close Order),
+   instead of waiting for the next poll. */
+async function refreshReceivingOrderCyclesNow(){
+    try{
+        if(PharmFlowCloudWorkspace.receivingSyncBusy){
+            await PharmFlowCloudWorkspace.receivingSyncPromise?.catch?.(()=>false);
+        }
+        const synced=await pullCloudWorkspaceTransactions({force:true});
+        rebuildReceivingQuantitiesFromLedger();
+        return synced;
+    }catch(error){
+        Logger.warn("Order cycle refresh failed; the next sync retries",error);
+        return false;
+    }
+}
+
+function receivingScanCycleContext(){
+    if(!receivingOrderCycleV4Mode()) return null;
+    if(!receivingOrderCyclesCoverLocalManifest()) return null;
+    const orders={};
+    for(const order of getActiveReceivingOrderSetForCloud()){
+        const cycle=verifiedCurrentOrderCycle(order);
+        if(!cycle) return null;
+        orders[order]=cycle.cycleId;
+    }
+    return {orders};
+}
+/* A durable Handheld scan accepted under one cycle state must not be applied
+   to a different cycle: HOLD when an order it would receive into has a new
+   cycle (or was not active when it was accepted), DEFER while unverified. */
+function receivingScanCycleConflict(context,plan){
+    if(!context?.orders || !receivingOrderCycleV4Mode()) return null;
+    for(const entry of (Array.isArray(plan)?plan:[])){
+        const order=normalizeOrderNumber(entry?.orderNumber||"");
+        if(!order) continue;
+        const accepted=context.orders[order];
+        if(!accepted) return "HOLD";
+        const cycle=verifiedCurrentOrderCycle(order);
+        if(!cycle) return "DEFER";
+        if(cycle.cycleId!==accepted) return "HOLD";
+    }
+    return null;
+}
+if(typeof window!=="undefined"){
+    window.releaseClosedOrderLocalReceipts=releaseClosedOrderLocalReceipts;
+    window.refreshReceivingOrderCyclesNow=refreshReceivingOrderCyclesNow;
+    window.receivingScanCycleContext=receivingScanCycleContext;
+    window.receivingScanCycleConflict=receivingScanCycleConflict;
 }
 
 function isReceivingDeltaV4Unavailable(error){
@@ -2464,7 +2731,7 @@ async function pullReceivingLedgerDeltaV4(pharmacyId,readScope){
                     restart=true;
                     break;
                 }
-                if(!resume && applyReceivingOrderCycles(receivingOrderCyclesFromPage(page))){
+                if(applyReceivingOrderCycles(receivingOrderCyclesFromPage(page),page)){
                     changedAny=true;
                     merged=true;
                 }
@@ -3047,7 +3314,7 @@ function attemptCloudWorkspaceHydration(){
 function initializePharmFlowCloudWorkspace(){
     if(PharmFlowCloudWorkspace.initialized) return;
     PharmFlowCloudWorkspace.initialized=true;
-    AppEvents.on("receiving:transaction",queueCloudWorkspaceTransaction);
+    AppEvents.on("receiving:transaction",queueNewReceivingTransaction);
 
     /* Active Order structure has explicit owners: upload, remove, finalize
        and reset. Generic files:updated events are render/local-persistence

@@ -1,3 +1,7 @@
+## 9 December 2026 — Order Cycle Identity browser fix (X / Close Order → re-upload)
+
+A re-uploaded order now starts at zero on every PC, immediately and after sync. The browser counts a confirmed receipt only for a verified current cycle, keeps cycle identity on local receipts, reads the new cycle right after upload/Close, removes the closed order's confirmed receipts from the browser copy only, and holds queued scans of an ended cycle for review instead of sending them into the new cycle. No database change.
+
 ## 9 December 2026 — Production release: Order Cycle Identity, Reset Receipt Archive, faster startup
 
 Applied on Production: Delta V4 (`20261209151340`, `20261209151431`) and Order Cycle Identity + Reset Receipt Archive (`20261209153920`; working table now `ON COMMIT DROP`). HHP084 orders verified complete before the migration (LEGACY, no review). HHP107 TO-000440008 (43 units, Sep 2026) flagged for review, data kept. App changes released through PR #86 (without the Staging-only `vite.config.js`).

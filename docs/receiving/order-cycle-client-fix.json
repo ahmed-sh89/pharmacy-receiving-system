@@ -1,0 +1,15 @@
+{
+  "production_base": "7d322d0d688cc03686b137f89b53ac9c741453a9",
+  "scope": "Order Cycle Identity browser fix (X / Close Order then re-upload), direct Production, 9 December 2026. Client only, no database change.",
+  "changes": {
+    "PHARMFLOW_CHANGELOG.md": "55cf005ec3b8e12b233c62092c7541932de520bd",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "6ac15236d9b81916f65cc6a45e02ebacf4daea70",
+    "PHARMFLOW_TEST_MATRIX.md": "ac365443ca2d92eb3ebe9945d251d9cf1050cd4e",
+    "cloud-workspace.js": "02c938fc7660827ff104827f3108b54b8c97ad30",
+    "index.html": "adfd5ded0e58be23f940bfad4e720b9a1e309351",
+    "js/excel.js": "bb8c0672ad192f70f9507fcc1dc045c4c84d5e1e",
+    "js/receiving-release.js": "2447024e106f477c39b159215754528217366d6f",
+    "js/state.js": "8b98566dfb42c66117c7c07499186ba3e7065adc",
+    "ui.js": "01a57071005a0d015ef166f57aa352b9239505c4"
+  }
+}

@@ -88,6 +88,14 @@
                        schedule and complete a cloud acknowledgement. */
                     row.state="awaitingConfirmation"; row.lastError=""; row.lastAttemptAt=new Date().toISOString(); await put(row);
                     const result=await receiveParsedBarcode(parsed,{transactionId:row.transactionId,beforeReceive:async plan=>{
+                        /* Order Cycle Identity: a scan accepted under one order
+                           cycle is never received into a later cycle. */
+                        const conflict=window.receivingScanCycleConflict?.(row.cycleContext,plan)||null;
+                        if(conflict){
+                            const stop=new Error(conflict==="HOLD"?"ORDER_CYCLE_CHANGED":"ORDER_CYCLE_UNVERIFIED");
+                            stop.cycleDecision=conflict;
+                            throw stop;
+                        }
                         row.transactionIds=plan.map((_,index)=>plan.length===1?row.transactionId:`${row.transactionId}:A${index+1}`);
                         await put(row);
                     }});
@@ -97,6 +105,17 @@
                     if(result===false||!ids.length){await remove(row.transactionId);}
                     else{row.transactionIds=ids;await put(row);await discardConfirmedHead(row);}
                 }catch(error){
+                    if(error?.cycleDecision==="DEFER"){
+                        // Kept as accepted; retried once the cycle is verified.
+                        row.state="accepted";row.lastError="ORDER_CYCLE_UNVERIFIED";await put(row);
+                        break;
+                    }
+                    if(error?.cycleDecision==="HOLD"){
+                        // Kept durably with its original data, held for review.
+                        row.state="held";row.lastError="ORDER_CYCLE_CHANGED";row.lastAttemptAt=new Date().toISOString();await put(row);
+                        Logger?.warn?.("Queued scan held: its order cycle changed",row.transactionId);
+                        continue;
+                    }
                     row.state="failed";row.lastError=String(error?.message||error);row.lastAttemptAt=new Date().toISOString();await put(row);
                     Logger?.warn?.("Queued scan failed without blocking later scans",error);continue;
                 }
@@ -114,7 +133,7 @@
     async function enqueue(raw,parsed=null){
         window.PharmFlowPermissions?.require("RECEIVING",true);
         const current=scope(); if(!current) throw new Error("Receiving workspace is not connected");
-        const row={transactionId:transactionId(),scope:current,sequence:await nextSequence(),raw:String(raw||""),parsed:parsed&&typeof parsed==="object"?parsed:null,state:"accepted",acceptedAt:new Date().toISOString()};
+        const row={transactionId:transactionId(),scope:current,sequence:await nextSequence(),raw:String(raw||""),parsed:parsed&&typeof parsed==="object"?parsed:null,state:"accepted",acceptedAt:new Date().toISOString(),cycleContext:window.receivingScanCycleContext?.()||null};
         await put(row); void run(); return {accepted:true,transactionId:row.transactionId};
     }
     window.PharmFlowReceivingScanQueue={enqueue,resume:run,pending};
