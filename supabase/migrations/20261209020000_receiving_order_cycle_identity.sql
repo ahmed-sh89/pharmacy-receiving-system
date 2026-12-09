@@ -99,7 +99,7 @@ REVOKE ALL ON FUNCTION public.pharmflow_manifest_order_numbers_v1(jsonb) FROM PU
 -- 2. Cycle event on every manifest write ------------------------------------
 -- * An order that is not in the new manifest ends its cycle (FINALIZED when
 --   the registry records a receipt completion inside this cycle, RESET when
---   the workspace generation was reset in this transaction, otherwise CLOSED).
+--   this transaction carries the Reset marker of section 7, otherwise CLOSED).
 -- * An order that enters the manifest (INSERT, or UPDATE where it was not in
 --   the previous manifest) always gets a NEW cycle; any stale open cycle of
 --   that number is ended first (SUPERSEDED_BY_UPLOAD). A re-upload therefore
@@ -121,9 +121,14 @@ DECLARE
                               ELSE '{}'::text[] END;
     v_reset boolean;
 BEGIN
+    -- RESET only when this very transaction is a Reset of this pharmacy: the
+    -- transaction-bound marker written by pharmflow_mark_workspace_reset_v1
+    -- (section 7) when Reset bumps the generation, before it deletes the
+    -- manifest. Same marker as the Reset Receipt Archive.
     SELECT EXISTS (
-        SELECT 1 FROM public.pharmflow_workspace_generation_v1 g
-         WHERE g.pharmacy_id = v_pharmacy AND g.reset_at = pg_catalog.now()
+        SELECT 1 FROM pharmflow_receiving_private.reset_markers_v1 mk
+         WHERE mk.pharmacy_id = v_pharmacy
+           AND mk.reset_xact = pg_catalog.pg_current_xact_id()
     ) INTO v_reset;
 
     UPDATE public.pharmflow_order_cycles_v1 c
@@ -578,7 +583,7 @@ BEGIN
                'occurred_at', p.occurred_at, 'created_at', p.created_at, 'payload', p.payload,
                'order_cycle_id', p.order_cycle_id, 'cycle_attribution', p.cycle_attribution,
                'reset_generation', p.reset_generation, 'reset_at', p.reset_at, 'reset_by', p.reset_by,
-               'archived_at', p.archived_at)
+               'archived_at', p.archived_at, 'original_row', p.original_row)
                ORDER BY p.archived_at, p.archive_id), '[]'::jsonb),
            count(*)
       INTO v_rows, v_count

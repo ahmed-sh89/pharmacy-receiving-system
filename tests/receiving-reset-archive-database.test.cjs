@@ -288,3 +288,81 @@ test("migration stops (nothing applied) if the deployed historical-delete functi
         assert.ok(manual.includes(MIGRATIONS[2].trimEnd()));
     } finally { await fresh.close(); }
 });
+
+test("RESET end reason uses the same transaction-bound marker; reset_at = now() alone is not a Reset", async () => {
+    const db = await database();
+    try {
+        await saveManifest(db, ["TO-N"]);
+        // Same transaction sets reset_at = now() WITHOUT a generation increment, then removes the order.
+        await db.exec(`BEGIN;
+            UPDATE pharmflow_workspace_generation_v1 SET reset_at=now() WHERE pharmacy_id='${PH}';
+            DELETE FROM pharmflow_active_order_manifest_v1 WHERE pharmacy_id='${PH}';
+            COMMIT;`);
+        let { rows } = await db.query("SELECT end_reason FROM pharmflow_order_cycles_v1 WHERE order_number='TO-N' ORDER BY started_at");
+        assert.deepEqual(rows.map(r => r.end_reason), ["CLOSED"]);
+        // Another pharmacy's Reset in the same transaction does not make this pharmacy's exit a RESET.
+        await saveManifest(db, ["TO-N"]);
+        await db.exec(`BEGIN;
+            UPDATE pharmflow_workspace_generation_v1 SET generation=generation+1, reset_at=now() WHERE pharmacy_id='${P2}';
+            DELETE FROM pharmflow_active_order_manifest_v1 WHERE pharmacy_id='${PH}';
+            COMMIT;`);
+        ({ rows } = await db.query("SELECT end_reason FROM pharmflow_order_cycles_v1 WHERE order_number='TO-N' ORDER BY started_at"));
+        assert.deepEqual(rows.map(r => r.end_reason), ["CLOSED", "CLOSED"]);
+        // The real Reset is RESET.
+        await saveManifest(db, ["TO-N"]);
+        await reset(db);
+        ({ rows } = await db.query("SELECT end_reason FROM pharmflow_order_cycles_v1 WHERE order_number='TO-N' ORDER BY started_at"));
+        assert.deepEqual(rows.map(r => r.end_reason), ["CLOSED", "CLOSED", "RESET"]);
+    } finally { await db.close(); }
+});
+
+test("archive RPC returns every original field (original_row) exactly as stored", async () => {
+    const db = await database();
+    try {
+        await saveManifest(db, ["TO-O"]);
+        await receipt(db, "o1", "TO-O", 3, PH, { nested: { a: 1 }, list: ["x"] });
+        const original = (await db.query("SELECT to_jsonb(t) r FROM pharmflow_receiving_transactions_v1 t WHERE transaction_id='o1'")).rows[0].r;
+        await reset(db);
+        const page = (await db.query(`SELECT public.list_pharmflow_reset_receipt_archive_v1($1) j`, [PH])).rows[0].j;
+        assert.equal(page.row_count, 1);
+        assert.deepEqual(page.rows[0].original_row, original);
+        assert.deepEqual(Object.keys(page.rows[0].original_row).sort(), Object.keys(original).sort());
+    } finally { await db.close(); }
+});
+
+test("Delete All Historical Data across three pharmacies: only the target's archive is removed, nothing is re-archived, others untouched", async () => {
+    const db = await database();
+    const P3 = "00000000-0000-4000-8000-000000000066";
+    try {
+        await db.query("INSERT INTO pharmflow_workspace_generation_v1 (pharmacy_id, generation) VALUES ($1, 0)", [P3]);
+        for (const [ph, n] of [[PH, 3], [P2, 2], [P3, 4]]) {
+            for (let i = 0; i < n; i++) await receipt(db, `${ph.slice(-2)}-${i}`, i % 2 ? "TO-H" : "", 1, ph);
+            await reset(db, ph);
+        }
+        // Historical ledger rows that Delete All Historical Data will delete (not a Reset).
+        for (const ph of [PH, P2, P3]) {
+            await receipt(db, `${ph.slice(-2)}-hist`, "TO-H", 1, ph);
+            await db.query(`INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, received_at) VALUES ($1,'TO-H','received',now())`, [ph]);
+        }
+        const count = async () => Object.fromEntries((await db.query(
+            "SELECT pharmacy_id, count(*)::int n FROM pharmflow_receiving_reset_archive_v1 GROUP BY 1")).rows.map(r => [r.pharmacy_id, r.n]));
+        assert.deepEqual(await count(), { [PH]: 3, [P2]: 2, [P3]: 4 });
+        const snapshotOthers = (await db.query("SELECT to_jsonb(a) r FROM pharmflow_receiving_reset_archive_v1 a WHERE pharmacy_id<>$1 ORDER BY archive_id", [PH])).rows;
+
+        const out = (await db.query(`SELECT public.delete_all_pharmflow_historical_data_v2($1,'DELETE ALL HISTORICAL DATA') j`, [PH])).rows[0].j;
+        assert.equal(out.reset_receipt_archive_deleted, 3);
+        assert.equal(out.historical_receiving_transactions_deleted, 1);
+        assert.deepEqual(await count(), { [P2]: 2, [P3]: 4 }, "target archive gone, nothing re-archived");
+        const after = (await db.query("SELECT to_jsonb(a) r FROM pharmflow_receiving_reset_archive_v1 a WHERE pharmacy_id<>$1 ORDER BY archive_id", [PH])).rows;
+        assert.deepEqual(after, snapshotOthers, "other pharmacies' archive rows are byte-identical");
+        const { rows: ledger } = await db.query("SELECT pharmacy_id FROM pharmflow_receiving_transactions_v1 ORDER BY 1");
+        assert.deepEqual(ledger.map(r => r.pharmacy_id), [P3, P2].sort(), "other pharmacies' ledgers untouched");
+
+        // Second pharmacy, then a repeat on the target: still isolated, idempotent.
+        const out2 = (await db.query(`SELECT public.delete_all_pharmflow_historical_data_v2($1,'DELETE ALL HISTORICAL DATA') j`, [P2])).rows[0].j;
+        assert.equal(out2.reset_receipt_archive_deleted, 2);
+        const again = (await db.query(`SELECT public.delete_all_pharmflow_historical_data_v2($1,'DELETE ALL HISTORICAL DATA') j`, [PH])).rows[0].j;
+        assert.equal(again.reset_receipt_archive_deleted, 0);
+        assert.deepEqual(await count(), { [P3]: 4 });
+    } finally { await db.close(); }
+});
