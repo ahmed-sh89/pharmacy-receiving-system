@@ -7,6 +7,28 @@
 5. Compatibility cloud snapshot writes require a changed workspace signature.
 6. Immediate transaction writes and Active Order structural writes remain unchanged.
 
+## 2026-12-09 — Order Cycle Identity, counters and startup (owner approved «موافق staging»)
+
+1. **Order Cycle Identity (approved business rule):** an order that leaves the Active Order Manifest and is uploaded again with the same number is a new, independent cycle. It starts from zero and never inherits earlier-cycle receipts. Earlier receipts are never deleted; they stay in the ledger tied to their cycle (`order_cycle_id`, or server time against the cycle window).
+2. The server owns cycle boundaries (manifest trigger, server clock); the browser is never a competing source of truth.
+3. Extra Items and Receiving Activity are operational counters: archived orderless receipts and earlier-cycle receipts are excluded; history stays in History/Archive/Reports. Neither shows a value before the archive for the current pharmacy is loaded.
+4. Startup renders once after authority; passive refreshers never repeat reads already loaded for the pharmacy.
+5. (Owner review, 01:46 UTC) Every entry into the Active Order Manifest opens a new cycle, atomically with that manifest write; revise keeps the cycle. Old-cycle balances can never be used by correct/cancel/allocate (server guard). Backfill uses server evidence only (owner approved 02:42 UTC): browser `importedAt` and manifest `updated_at` are never cycle evidence; already-active orders start at the migration's server time, and earlier receipts go to LEGACY (review unless proven older than a recorded Finalize).
+6. Reset keeps its approved behaviour (deletes Current Workspace ledger rows). (Owner approved 02:02 UTC) Every row Reset deletes is preserved in the Reset Receipt Archive (Historical Data domain), detected by a transaction-bound server marker, and removed only by Delete All Historical Data. Ordinary, single-order and historical deletions are never archived.
+
+## 2026-12-08 — Receiving Delta V4 (owner approved «موافق staging»)
+
+1. Startup loads only current-workspace ledger rows: orders in the Active Order Manifest (computed server-side, normalized like `normalizeOrderNumber`) plus every orderless/Unassigned row with no time limit. Closed-order history stays in the table and in Archive/History screens.
+2. V4 is a new, separate read RPC. V3 stays unchanged and is the automatic fallback.
+3. Resume uses `safe_cursor` = min(pass horizon from in-progress transactions, last keyset). Re-read rows are deduplicated by `transaction_id`. The function fails closed when the horizon cannot be seen.
+4. No historical data is deleted, moved or rewritten. TO-000555528 gets no special handling.
+
+## 2026-12-09 — Parallel startup authority (owner approved, Staging)
+
+1. Independent startup reads run in parallel; every dependent gate (session, context, permissions before Receiving reads, manifest before ledger apply) is kept.
+2. A prefetched first V4 page is used only for the same scope and cursor, within 15 s, and only when its manifest revision and workspace generation equal the applied ones.
+3. A claimed admin assignment that the context does not reflect reloads context and permissions before the UI is available.
+
 ## 2026-10-13 — Expiry Scan Round 1 and deferred Inventory filter
 
 Approved Scan presentation replaces five cards with only current authenticated session Items Scanned and Total Quantity in a compact header; underlying definitions are unchanged. Session receipt rows remain individual captures, displaying only their actual persisted serial. No multi-serial inference, quantity-based serial count or schema change.

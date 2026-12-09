@@ -2,9 +2,9 @@
 /* UI projection only. Database policy/RLS/RPC guards remain authoritative. */
 window.PharmFlowPermissions = (() => {
  let saved=null,savedScope="",loading=null,epoch=0,phase="unauthenticated";
- let retryTimer=null,retries=0,lastResumeAt=0;
+ let retryTimer=null,retries=0,lastResumeAt=0,early=null;
  const retryDelays=[1000,3000,8000];
- const rpcRules={"cancel_pharmflow_extra_receipt_v1":["RECEIVING",true],"correct_pharmflow_extra_receipts_v1":["RECEIVING",true],"list_pharmflow_handheld_receiving_history_v1":["RECEIVING",false],"set_pharmflow_needs_review_photo_v2":["RECEIVING",true],"save_pharmacy_expiry_verified_state_v1":["EXPIRY",true],"save_pharmacy_expiry_verified_state_v2":["EXPIRY",true],"create_pharmflow_needs_review_v3":["DYNAMIC",true],"save_pharmacy_expiry_capture_smart":["EXPIRY",true],"save_pharmacy_needs_review":["DYNAMIC",true],"save_pharmacy_expiry_capture":["EXPIRY",true],"save_pharmflow_expiry_capture_v3":["EXPIRY",true],"can_delete_pharmflow_expiry_staged_photo_v1":["EXPIRY",true],"reserve_pharmflow_expiry_capture_v1":["EXPIRY",true],"get_pharmflow_expiry_capture_operation_v1":["EXPIRY",false],"authorize_pharmflow_expiry_photo_cleanup_v1":["EXPIRY",true],"get_pharmflow_workspace_generation":["RECEIVING",false],"resolve_pharmflow_needs_review_v2":["RECEIVING",true],"get_pharmflow_active_order_manifest_v3":["RECEIVING",false],"get_pharmflow_active_order_manifest_meta_v1":["RECEIVING",false],"get_pharmflow_cloud_workspace":["RECEIVING",false],"save_pharmflow_expiry_session_capture_v1":["EXPIRY",true],"list_pharmacy_expiry_captures":["EXPIRY",false],"list_pharmacy_expiry_current_state_v1":["EXPIRY",false],"list_pharmflow_global_item_identifiers_v2":["DATA",false],"list_pharmflow_orders":["RECEIVING",false],"resolve_pharmflow_identifier_v2":["DATA",false],"list_pharmflow_finalized_archives":["RECEIVING",false],"search_pharmflow_global_items_v3":["DATA",false],"get_global_master_gtin_meta":["DATA",false],"list_pharmflow_expiry_capture_receipts_v1":["EXPIRY",false],"create_pharmflow_global_item_v2":["GLOBAL",true],"search_pharmflow_global_items_v2":["DATA",false],"count_pharmflow_expiry_reviews_v1":["EXPIRY",false],"delete_pharmflow_expiry_review_v1":["EXPIRY",true],"delete_pharmflow_needs_review_v2":["RECEIVING",true],"get_global_master_gtin_page_v2":["DATA",false],"set_pharmflow_needs_review_qty_v2":["RECEIVING",true],"get_pharmflow_expiry_review_v1":["EXPIRY",false],"add_pharmflow_global_identifier_v2":["GLOBAL",true],"get_pharmflow_expiry_review_contract_v1":["EXPIRY",false],"list_pharmflow_cloud_transactions_delta_v3":["RECEIVING",false],"list_pharmflow_needs_review_v4":["DYNAMIC",false],"save_pharmflow_cloud_workspace":["RECEIVING",true],"resolve_pharmflow_expiry_review_v1":["EXPIRY",true],"save_pharmflow_cloud_workspace_guarded":["RECEIVING",true],"save_pharmflow_active_order_manifest_v3":["RECEIVING",true],"append_pharmflow_cloud_transaction_v2":["RECEIVING",true],"open_pharmflow_expiry_session_v1":["EXPIRY",true],"close_pharmflow_expiry_session_v1":["EXPIRY",true],"correct_pharmflow_expiry_session_v1":["EXPIRY",true],"list_pharmflow_expiry_session_v1":["EXPIRY",false],"mutate_pharmflow_expiry_inventory_v1":["EXPIRY",true],"correct_pharmflow_expiry_session_v2":["EXPIRY",true],"save_pharmflow_expiry_session_capture_v2":["EXPIRY",true],"list_pharmflow_expiry_reviews_v1":["EXPIRY",false],"list_pharmflow_expiry_session_v2":["EXPIRY",false],"summary_pharmflow_expiry_inventory_v1":["EXPIRY",false],"correct_pharmflow_expiry_desktop_session_v1":["EXPIRY",true],"list_pharmflow_expiry_desktop_session_v1":["EXPIRY",false],"save_pharmflow_expiry_desktop_capture_v1":["EXPIRY",true],"correct_pharmflow_expiry_desktop_group_v1":["EXPIRY",true],"clear_pharmflow_expiry_desktop_session_v1":["EXPIRY",true],"get_pharmflow_expiry_auth_session_v1":["EXPIRY",false],"get_pharmflow_master_cache_page_v2":["DATA",false],"count_pharmflow_needs_review_v2":["DYNAMIC",false],"select_pharmflow_expiry_inventory_v1":["EXPIRY",false],"list_pharmflow_needs_review_history_v3":["DYNAMIC",false],"assign_pharmflow_needs_review_order_v1":["RECEIVING",true],"request_pharmflow_needs_review_resolution_v4":["RECEIVING",true],"create_pharmflow_needs_review_v4":["DYNAMIC",true],"list_pharmacy_expiry_workers":["EXPIRY",false],"save_pharmflow_order_source_items_v2":["RECEIVING",true],"get_pharmflow_order_source_items_v2":["RECEIVING",false],"request_pharmflow_needs_review_resolution_v5":["RECEIVING",true],"export_pharmflow_expiry_inventory_v1":["EXPIRY",false],"resolve_all_filtered_pharmflow_expiry_inventory_v1":["EXPIRY",true],"list_pharmflow_pharmacy_item_identifiers_v1":["DATA",false],"resolve_pharmflow_expiry_review_v2":["EXPIRY",true],"correct_pharmflow_global_identifier_v2":["GLOBAL",true],"remove_pharmflow_global_identifier_v2":["GLOBAL",true],"correct_pharmflow_pharmacy_identifier_v2":["DATA",true],"append_pharmflow_learned_transaction_v4":["RECEIVING",true],"remove_pharmflow_pharmacy_identifier_v2":["DATA",true],"save_pharmacy_expiry_worker":["EXPIRY",true],"add_pharmflow_pharmacy_identifier_v2":["DATA",true],"rename_pharmacy_expiry_worker":["EXPIRY",true],"deactivate_pharmacy_expiry_worker":["EXPIRY",true],"query_pharmflow_expiry_inventory_v1":["EXPIRY",false],"quick_add_pharmflow_order_item_v1":["RECEIVING",true],"append_pharmflow_receiving_action_v4":["RECEIVING",true],"learn_pharmflow_existing_identifier_v3":["DATA",true],"create_pharmflow_needs_review_v6":["DYNAMIC",true],"set_pharmflow_needs_review_qty_v3":["RECEIVING",true],"save_pharmflow_active_order_manifest_v4":["RECEIVING",true],"get_pharmflow_master_cache_meta_v2":["DATA",false],"get_pharmflow_order":["RECEIVING",false],"register_pharmflow_order_upload":["RECEIVING",true],"get_pharmflow_receiving_groups_v1":["DATA",false]};
+ const rpcRules={"cancel_pharmflow_extra_receipt_v1":["RECEIVING",true],"correct_pharmflow_extra_receipts_v1":["RECEIVING",true],"list_pharmflow_handheld_receiving_history_v1":["RECEIVING",false],"set_pharmflow_needs_review_photo_v2":["RECEIVING",true],"save_pharmacy_expiry_verified_state_v1":["EXPIRY",true],"save_pharmacy_expiry_verified_state_v2":["EXPIRY",true],"create_pharmflow_needs_review_v3":["DYNAMIC",true],"save_pharmacy_expiry_capture_smart":["EXPIRY",true],"save_pharmacy_needs_review":["DYNAMIC",true],"save_pharmacy_expiry_capture":["EXPIRY",true],"save_pharmflow_expiry_capture_v3":["EXPIRY",true],"can_delete_pharmflow_expiry_staged_photo_v1":["EXPIRY",true],"reserve_pharmflow_expiry_capture_v1":["EXPIRY",true],"get_pharmflow_expiry_capture_operation_v1":["EXPIRY",false],"authorize_pharmflow_expiry_photo_cleanup_v1":["EXPIRY",true],"get_pharmflow_workspace_generation":["RECEIVING",false],"resolve_pharmflow_needs_review_v2":["RECEIVING",true],"get_pharmflow_active_order_manifest_v3":["RECEIVING",false],"get_pharmflow_active_order_manifest_meta_v1":["RECEIVING",false],"get_pharmflow_cloud_workspace":["RECEIVING",false],"save_pharmflow_expiry_session_capture_v1":["EXPIRY",true],"list_pharmacy_expiry_captures":["EXPIRY",false],"list_pharmacy_expiry_current_state_v1":["EXPIRY",false],"list_pharmflow_global_item_identifiers_v2":["DATA",false],"list_pharmflow_orders":["RECEIVING",false],"resolve_pharmflow_identifier_v2":["DATA",false],"list_pharmflow_finalized_archives":["RECEIVING",false],"search_pharmflow_global_items_v3":["DATA",false],"get_global_master_gtin_meta":["DATA",false],"list_pharmflow_expiry_capture_receipts_v1":["EXPIRY",false],"create_pharmflow_global_item_v2":["GLOBAL",true],"search_pharmflow_global_items_v2":["DATA",false],"count_pharmflow_expiry_reviews_v1":["EXPIRY",false],"delete_pharmflow_expiry_review_v1":["EXPIRY",true],"delete_pharmflow_needs_review_v2":["RECEIVING",true],"get_global_master_gtin_page_v2":["DATA",false],"set_pharmflow_needs_review_qty_v2":["RECEIVING",true],"get_pharmflow_expiry_review_v1":["EXPIRY",false],"add_pharmflow_global_identifier_v2":["GLOBAL",true],"get_pharmflow_expiry_review_contract_v1":["EXPIRY",false],"list_pharmflow_cloud_transactions_delta_v3":["RECEIVING",false],"list_pharmflow_workspace_transactions_delta_v4":["RECEIVING",false],"list_pharmflow_order_cycle_review_v1":["RECEIVING",true],"list_pharmflow_reset_receipt_archive_v1":["RECEIVING",false],"list_pharmflow_needs_review_v4":["DYNAMIC",false],"save_pharmflow_cloud_workspace":["RECEIVING",true],"resolve_pharmflow_expiry_review_v1":["EXPIRY",true],"save_pharmflow_cloud_workspace_guarded":["RECEIVING",true],"save_pharmflow_active_order_manifest_v3":["RECEIVING",true],"append_pharmflow_cloud_transaction_v2":["RECEIVING",true],"open_pharmflow_expiry_session_v1":["EXPIRY",true],"close_pharmflow_expiry_session_v1":["EXPIRY",true],"correct_pharmflow_expiry_session_v1":["EXPIRY",true],"list_pharmflow_expiry_session_v1":["EXPIRY",false],"mutate_pharmflow_expiry_inventory_v1":["EXPIRY",true],"correct_pharmflow_expiry_session_v2":["EXPIRY",true],"save_pharmflow_expiry_session_capture_v2":["EXPIRY",true],"list_pharmflow_expiry_reviews_v1":["EXPIRY",false],"list_pharmflow_expiry_session_v2":["EXPIRY",false],"summary_pharmflow_expiry_inventory_v1":["EXPIRY",false],"correct_pharmflow_expiry_desktop_session_v1":["EXPIRY",true],"list_pharmflow_expiry_desktop_session_v1":["EXPIRY",false],"save_pharmflow_expiry_desktop_capture_v1":["EXPIRY",true],"correct_pharmflow_expiry_desktop_group_v1":["EXPIRY",true],"clear_pharmflow_expiry_desktop_session_v1":["EXPIRY",true],"get_pharmflow_expiry_auth_session_v1":["EXPIRY",false],"get_pharmflow_master_cache_page_v2":["DATA",false],"count_pharmflow_needs_review_v2":["DYNAMIC",false],"select_pharmflow_expiry_inventory_v1":["EXPIRY",false],"list_pharmflow_needs_review_history_v3":["DYNAMIC",false],"assign_pharmflow_needs_review_order_v1":["RECEIVING",true],"request_pharmflow_needs_review_resolution_v4":["RECEIVING",true],"create_pharmflow_needs_review_v4":["DYNAMIC",true],"list_pharmacy_expiry_workers":["EXPIRY",false],"save_pharmflow_order_source_items_v2":["RECEIVING",true],"get_pharmflow_order_source_items_v2":["RECEIVING",false],"request_pharmflow_needs_review_resolution_v5":["RECEIVING",true],"export_pharmflow_expiry_inventory_v1":["EXPIRY",false],"resolve_all_filtered_pharmflow_expiry_inventory_v1":["EXPIRY",true],"list_pharmflow_pharmacy_item_identifiers_v1":["DATA",false],"resolve_pharmflow_expiry_review_v2":["EXPIRY",true],"correct_pharmflow_global_identifier_v2":["GLOBAL",true],"remove_pharmflow_global_identifier_v2":["GLOBAL",true],"correct_pharmflow_pharmacy_identifier_v2":["DATA",true],"append_pharmflow_learned_transaction_v4":["RECEIVING",true],"remove_pharmflow_pharmacy_identifier_v2":["DATA",true],"save_pharmacy_expiry_worker":["EXPIRY",true],"add_pharmflow_pharmacy_identifier_v2":["DATA",true],"rename_pharmacy_expiry_worker":["EXPIRY",true],"deactivate_pharmacy_expiry_worker":["EXPIRY",true],"query_pharmflow_expiry_inventory_v1":["EXPIRY",false],"quick_add_pharmflow_order_item_v1":["RECEIVING",true],"append_pharmflow_receiving_action_v4":["RECEIVING",true],"learn_pharmflow_existing_identifier_v3":["DATA",true],"create_pharmflow_needs_review_v6":["DYNAMIC",true],"set_pharmflow_needs_review_qty_v3":["RECEIVING",true],"save_pharmflow_active_order_manifest_v4":["RECEIVING",true],"get_pharmflow_master_cache_meta_v2":["DATA",false],"get_pharmflow_order":["RECEIVING",false],"register_pharmflow_order_upload":["RECEIVING",true],"get_pharmflow_receiving_groups_v1":["DATA",false]};
  rpcRules.get_pharmflow_workspace_identifiers_v1=['RECEIVING',false];
  rpcRules.map_pharmflow_workspace_identifiers_v1=['GLOBAL',true];
  rpcRules.quick_add_pharmflow_saved_review_v1=['GLOBAL',true];
@@ -42,6 +42,7 @@ window.PharmFlowPermissions = (() => {
  }
  function cancelRetry(){if(retryTimer!==null)clearTimeout(retryTimer);retryTimer=null;}
  function clear(){
+  early=null;
   epoch++;saved=null;savedScope='';loading=null;retries=0;cancelRetry();
   phase=scope()?'unavailable':'unauthenticated';apply();
  }
@@ -72,7 +73,14 @@ window.PharmFlowPermissions = (() => {
    try{
     if(typeof prepareAuthSessionForPermissions==='function')await prepareAuthSessionForPermissions();
     if(!current())return null;
-    const row=await authRpc('get_my_pharmflow_permissions_v1',{p_pharmacy_id:pid});
+    // Startup may already have sent this exact read (same identity and
+    // pharmacy) in parallel with get_my_app_context. It is used only when the
+    // server context confirmed that pharmacy; any failure reads again.
+    const head=early;early=null;
+    const reuse=head && head.key===key && head.pid===pid && Date.now()-head.started<15000;
+    const row=reuse
+     ? await head.promise.catch(()=>authRpc('get_my_pharmflow_permissions_v1',{p_pharmacy_id:pid}))
+     : await authRpc('get_my_pharmflow_permissions_v1',{p_pharmacy_id:pid});
     if(!current())return null;
     if(!row || row.pharmacy_id!==pid || !['FULL','READ_ONLY','DISABLED'].includes(row.receiving) ||
        !['FULL','READ_ONLY','DISABLED'].includes(row.expiry) || (row.duty!==undefined && !['FULL','DISABLED'].includes(row.duty)) || !['READ_ONLY','PHARMACY_ONLY','PHARMACY_GLOBAL'].includes(row.data_access)){
@@ -93,6 +101,22 @@ window.PharmFlowPermissions = (() => {
     throw error;
    }finally{if(loading===request)loading=null;}
   })();request.promise=promise;loading=request;return promise;
+ }
+ /* Startup only: send the permission read for the pharmacy this same user
+    last opened, together with the context read, to save one round trip.
+    Nothing is granted here. load() accepts the response only when the server
+    context names the same user and pharmacy, and validates it as before. */
+ function prefetch(pid){
+  const user=typeof AuthState==='undefined'?'':String(AuthState.user?.id||'');
+  if(!pid || !user || !AuthState.session || AuthState.mustChangePassword || context() || window.PharmFlowIdleSleep?.active)return false;
+  const key=[AuthState.identityEpoch||0,user,pid].join('/');
+  const promise=(async()=>{
+   if(typeof prepareAuthSessionForPermissions==='function')await prepareAuthSessionForPermissions();
+   return authRpc('get_my_pharmflow_permissions_v1',{p_pharmacy_id:pid});
+  })();
+  promise.catch(()=>{});
+  early={key,pid,promise,started:Date.now()};
+  return true;
  }
  function resume(){
   if(window.PharmFlowIdleSleep?.active || document.visibilityState==='hidden' || navigator.onLine===false || !scope() || !context()?.pharmacy_id)return Promise.resolve(null);
@@ -121,6 +145,30 @@ window.PharmFlowPermissions = (() => {
   return null;
  }
  function permitted(r){return !r || allowed(r.module,r.write)&&(!r.extra||allowed(r.extra,true));}
+ let guarded=null;
+ function guardedSelector(){return guarded||(guarded=Object.values(controls).join(',')+',#btnResolveExpiryNow,[data-resolve],[data-confirm-resolution]');}
+ function applyControl(el){
+   // A native file picker can return while focus has started revalidation.
+   // Keep its previously enabled input alive so the selection is delivered;
+   // the importer awaits the current check and re-authorizes before any work.
+   if(el.matches('#orderFileInput[type="file"]') && phase==='loading' && !el.dataset.permissionBlocked)return;
+   const denied=!permitted(elementRule(el));
+   if(denied && !el.dataset.permissionBlocked){el.dataset.permissionBlocked='1';el.dataset.permissionWasDisabled=String(el.disabled);}
+   if(denied){el.disabled=true;el.setAttribute('aria-disabled','true');}
+   else if(el.dataset.permissionBlocked){el.disabled=el.dataset.permissionWasDisabled==='true';el.removeAttribute('aria-disabled');delete el.dataset.permissionBlocked;delete el.dataset.permissionWasDisabled;}
+ }
+ // DOM insertions only need their own new controls checked. A full pass over
+ // the whole document per render made every table rebuild cost O(document).
+ // Permission/state changes still run the full apply() below.
+ function applyAdded(roots){
+  const selector=guardedSelector();
+  for(const root of roots){
+   if(!root.isConnected)continue;
+   if(root.matches?.(selector))applyControl(root);
+   root.querySelectorAll?.(selector).forEach(applyControl);
+   if(root.matches?.('[data-page]')||root.querySelector?.('[data-page]')){fullPending=true;}
+  }
+ }
  function apply(){
   if(!document.body)return;
   const visibleState=active()?'ready':phase;
@@ -136,16 +184,7 @@ window.PharmFlowPermissions = (() => {
   }
   document.querySelectorAll('[data-page]').forEach(el=>{const mod=routeModule(el.dataset.page);if(mod){el.classList.toggle('permissionHidden',!allowed(mod));}});
   for(const id of ['btnZebraReceivingMode','btnZebraExpiryMode'])document.getElementById(id)?.classList.toggle('permissionHidden',!allowed(id.includes('Expiry')?'EXPIRY':'RECEIVING'));
-  document.querySelectorAll(Object.values(controls).join(',')+',#btnResolveExpiryNow,[data-resolve],[data-confirm-resolution]').forEach(el=>{
-   // A native file picker can return while focus has started revalidation.
-   // Keep its previously enabled input alive so the selection is delivered;
-   // the importer awaits the current check and re-authorizes before any work.
-   if(el.matches('#orderFileInput[type="file"]') && phase==='loading' && !el.dataset.permissionBlocked)return;
-   const denied=!permitted(elementRule(el));
-   if(denied && !el.dataset.permissionBlocked){el.dataset.permissionBlocked='1';el.dataset.permissionWasDisabled=String(el.disabled);}
-   if(denied){el.disabled=true;el.setAttribute('aria-disabled','true');}
-   else if(el.dataset.permissionBlocked){el.disabled=el.dataset.permissionWasDisabled==='true';el.removeAttribute('aria-disabled');delete el.dataset.permissionBlocked;delete el.dataset.permissionWasDisabled;}
-  });
+  document.querySelectorAll(guardedSelector()).forEach(applyControl);
   if(active() && !document.body.classList.contains('authLocked') && !document.body.classList.contains('workspaceBooting') && typeof AppRouter!=='undefined' && routeModule(AppRouter.currentRoute) && !allowed(routeModule(AppRouter.currentRoute))){
    navigateTo(allowed('EXPIRY')?'expiry':allowed('ITEM_MOVEMENT')?'item-movement':'settings',{focusScanner:false});
   }
@@ -155,10 +194,26 @@ window.PharmFlowPermissions = (() => {
   const noticeText=!active()?(phase==='loading'?'Reconnecting...':!scope()?'Sign in to verify permissions.':'Permissions unavailable. Reconnect or sign in again.'):!allowed('RECEIVING',true)||!allowed('EXPIRY',true)?`Receiving: ${({FULL:'Enabled',DISABLED:'Disabled',READ_ONLY:'Legacy Read Only'})[saved.receiving]} · Expiry: ${({FULL:'Enabled',DISABLED:'Disabled',READ_ONLY:'Legacy Read Only'})[saved.expiry]}`:'';
   if(note && note.textContent!==noticeText)note.textContent=noticeText;
  }
- let scheduled=false;
- function schedule(){if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;apply();});}
+ let scheduled=false,fullPending=false,addedRoots=new Set();
+ function flushScheduled(){
+  scheduled=false;
+  const roots=addedRoots;addedRoots=new Set();
+  if(!fullPending)applyAdded(roots);
+  if(fullPending){fullPending=false;apply();}
+ }
+ function schedule(){fullPending=true;if(scheduled)return;scheduled=true;queueMicrotask(flushScheduled);}
+ // One trailing full pass after a burst of DOM changes keeps the previous
+ // convergence for state read from AuthState, at one pass per burst.
+ let settleTimer=null;
+ function observed(records){
+  for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1)addedRoots.add(node);
+  if(!addedRoots.size)return;
+  if(settleTimer!==null)clearTimeout(settleTimer);
+  settleTimer=setTimeout(()=>{settleTimer=null;apply();},250);
+  if(scheduled)return;scheduled=true;queueMicrotask(flushScheduled);
+ }
  function bind(){
-  new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
+  new MutationObserver(observed).observe(document.body,{childList:true,subtree:true});
   for(const type of ['click','submit','keydown','input','change'])document.addEventListener(type,event=>{
    // Receiving a selection is not permission to import. Do not silently eat
    // this async input: its handler retains the File objects and fails closed
@@ -183,7 +238,7 @@ window.PharmFlowPermissions = (() => {
   epoch++;loading=null;if(savedScope!==scope()){saved=null;savedScope='';}cancelRetry();retries=0;
   phase=scope()?'unavailable':'unauthenticated';apply();
  });
- return {load,resume,allowed,checkRpc,require:requireAccess,apply,routeModule,clear,
+ return {load,prefetch,resume,allowed,checkRpc,require:requireAccess,apply,routeModule,clear,
   whenReady:()=>loading?.key===scope()?loading.promise:Promise.resolve(active()?saved:null),
   generation:()=>epoch,
   state:()=>active()?'ready':phase,snapshot:()=>active()?saved:null};

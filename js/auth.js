@@ -12,6 +12,7 @@ const AUTH_PENDING_INVITE_KEY = "PRS_V3_PENDING_INVITE";
 const AUTH_PENDING_OWNER_KEY = "PRS_V3_PENDING_OWNER_SETUP";
 const AUTH_PENDING_REGISTRATION_KEY = "PRS_V3_PENDING_PHARMACY_REGISTRATION";
 const AUTH_REFRESH_LOCK_KEY = "PRS_V3_SUPABASE_AUTH_REFRESH_LOCK";
+const AUTH_STARTUP_PHARMACY_HINT_KEY = "pharmflow.startupPharmacyHint.v1";
 const AUTH_REFRESH_LOCK_MS = 8000;
 const AUTH_REQUEST_TIMEOUT_MS = 12000;
 const AUTH_TAB_ID = "auth-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
@@ -494,6 +495,7 @@ function persistAuthSession(session){
     else{
         AuthState.signInIdentifier="";
         localStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem("pharmflow.startupPharmacyHint.v1");
         if(AuthState.refreshTimer){ clearTimeout(AuthState.refreshTimer); }
         AuthState.refreshTimer = null;
     }
@@ -543,6 +545,7 @@ function clearRejectedAuthSession(expectedRefreshToken){
     AuthState.refreshTimer=null;
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(AUTH_REFRESH_LOCK_KEY);
+    localStorage.removeItem("pharmflow.startupPharmacyHint.v1");
     publishAuthenticatedContextReady(previousScope,"");
 
     queueMicrotask(()=>{
@@ -1254,6 +1257,7 @@ async function loadMyAppContext(){
         );
 
         AuthState.context = row || null;
+        rememberStartupPharmacyHint(row);
         AuthState.pharmacyAccessStatus=null;
         if(!row?.pharmacy_id){AuthState.pharmacyAccessStatus=await authRpc('get_my_pharmacy_access_status_v1',{});}
         if(window.PharmFlowPermissions && row?.pharmacy_id && !AuthState.mustChangePassword){ await window.PharmFlowPermissions.load(); }
@@ -1369,6 +1373,67 @@ async function claimAssignedAdminIfAvailable(throwIfMissing=false){
         if(throwIfMissing){ throw error; }
         return null;
     }
+}
+
+/* Startup access context: the claim read and the context read do not depend
+   on each other when no pending owner/registration/invite step exists, so
+   they run together instead of as two serial round trips. If the claim shows
+   an admin assignment that the loaded context does not reflect, the context
+   (and with it the permission snapshot) is loaded again before the caller
+   renders or unlocks anything. Pending first-access flows keep the original
+   serial order. */
+function hasPendingAccessStep(){
+    try{
+        return !!(localStorage.getItem(AUTH_PENDING_OWNER_KEY) ||
+            localStorage.getItem(AUTH_PENDING_REGISTRATION_KEY) ||
+            localStorage.getItem(AUTH_PENDING_INVITE_KEY));
+    }catch(_){
+        return true;
+    }
+}
+
+function claimedAssignmentMissingFromContext(claimed,context=AuthState.context){
+    if(!claimed?.pharmacy_id) return false;
+    return String(context?.pharmacy_id||"")!==String(claimed.pharmacy_id) ||
+        String(context?.member_role||"").toLowerCase()!=="admin";
+}
+
+/* Which pharmacy this browser's signed-in user opened last. A request hint
+   only: the permission read it starts early is used only after the server
+   context confirms the same user and pharmacy (js/permissions.js). */
+function rememberStartupPharmacyHint(row){
+    try{
+        if(row?.pharmacy_id && row?.user_id){
+            localStorage.setItem(AUTH_STARTUP_PHARMACY_HINT_KEY,JSON.stringify({user:String(row.user_id),pharmacy:String(row.pharmacy_id)}));
+        }else{
+            localStorage.removeItem(AUTH_STARTUP_PHARMACY_HINT_KEY);
+        }
+    }catch(_){}
+}
+function readStartupPharmacyHint(){
+    try{
+        const hint=JSON.parse(localStorage.getItem(AUTH_STARTUP_PHARMACY_HINT_KEY)||"null");
+        const user=String(AuthState.user?.id||"");
+        return hint && user && hint.user===user && /^[0-9a-f-]{36}$/i.test(String(hint.pharmacy||"")) ? hint.pharmacy : "";
+    }catch(_){ return ""; }
+}
+
+async function loadStartupAccessContext(){
+    if(!getSupabaseAccessToken()) return null;
+    if(AuthState.mustChangePassword || hasPendingAccessStep()){
+        await finishPendingAccessIfPossible({registrationStatus:false}).catch(()=>{});
+        return loadMyAppContext();
+    }
+    globalThis.PharmFlowPermissions?.prefetch?.(readStartupPharmacyHint());
+    const [claim,context]=await Promise.allSettled([
+        claimAssignedAdminIfAvailable(false),
+        loadMyAppContext()
+    ]);
+    const claimed=claim.status==="fulfilled"?claim.value:null;
+    if(context.status==="rejected" || claimedAssignmentMissingFromContext(claimed)){
+        return loadMyAppContext();
+    }
+    return context.value;
 }
 
 async function finishPendingAccessIfPossible(options={}){

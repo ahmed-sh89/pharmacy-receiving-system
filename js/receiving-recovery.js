@@ -117,7 +117,7 @@ function getExtraCorrectionReceipts(){
     const selected=new Set(getSelectedReceivingOrderNumbers().map(normalizeOrderNumber));
     const targets=getActiveReceivingOrderNumbers();
     const seen=new Set();
-    const ledger=getCurrentUnassignedReceivingLedger();
+    const ledger=typeof getOperationalReceivingLedger==="function"?getOperationalReceivingLedger():getCurrentUnassignedReceivingLedger();
     return ledger.filter(tx=>{if(tx.undone===true||!tx.transactionId||seen.has(tx.transactionId)||Number(tx.quantity)<=0)return false;seen.add(tx.transactionId);return true;}).map(tx=>{
         const order=normalizeOrderNumber(tx.selectedOrderNumber||tx.orderId||''),code=normalizeItemCode(tx.itemCode),file=order?getWorkspaceOrderFile(order):null;
         const unassigned=!order&&tx.unassigned===true;

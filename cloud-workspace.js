@@ -187,6 +187,18 @@ const PharmFlowCloudWorkspace = {
     receivingCursorCreatedAt:null,
     receivingCursorTransactionId:null,
     receivingBootstrapComplete:false,
+    /* Delta V4 — the cursor belongs to one reader ("v4" or "v3") and, for V4,
+       to the server's active-order scope it was built under (receivingCursorKey).
+       A new scope (order activated/closed, workspace generation) restarts the
+       pass from the beginning so no row of a newly active order is skipped. */
+    receivingCursorMode:null,
+    receivingCursorKey:null,
+    receivingDeltaV4Unavailable:false,
+    receivingDeltaV4Prefetch:null,
+    /* Order Cycle Identity — open cycle per active order, from Delta V4:
+       { ORDER: {cycleId, startedAt} }. A re-uploaded order number is a new
+       cycle and never inherits receipts of an earlier cycle. */
+    orderCycles:{},
     receivingAuthorityScope:null,
     manifestMetaBusy:false,
     /* B10 Clean16 — one adaptive READ scheduler + foreground de-duplication.
@@ -636,6 +648,11 @@ function resetRuntimeForAuthenticatedContextChange(newScope){
         PharmFlowCloudWorkspace.receivingCursorCreatedAt=null;
         PharmFlowCloudWorkspace.receivingCursorTransactionId=null;
         PharmFlowCloudWorkspace.receivingBootstrapComplete=false;
+        PharmFlowCloudWorkspace.receivingCursorMode=null;
+        PharmFlowCloudWorkspace.receivingCursorKey=null;
+        PharmFlowCloudWorkspace.receivingDeltaV4Unavailable=false;
+        PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=null;
+        PharmFlowCloudWorkspace.orderCycles={};
         PharmFlowCloudWorkspace.receivingAuthorityScope=null;
         PharmFlowCloudWorkspace.startupAuthorityScope=null;
         PharmFlowCloudWorkspace.manifestBootstrapPromise=null;
@@ -2002,6 +2019,11 @@ function rebuildReceivingQuantitiesFromLedger(){
             return;
         }
 
+        // A receipt of an earlier cycle of a re-uploaded order never counts.
+        if(typeof receivingTxInCurrentOrderCycle==="function" && !receivingTxInCurrentOrderCycle(tx)){
+            return;
+        }
+
         totals.set(
             code,
             (totals.get(code)||0)+toNumber(tx?.quantity,0)
@@ -2154,11 +2176,14 @@ function normalizeCloudReceivingTransaction(tx){
         correctsTransactionId:toSafeString(payload?.correctsTransactionId||""),
         manual:payload?.manual===true,
         unassigned:payload?.unassigned===true,
+        orderCycleId:toSafeString(tx?.order_cycle_id||tx?.orderCycleId||""),
+        syncCreatedAt:toSafeString(tx?.sync_created_at||tx?.syncCreatedAt||""),
         cloudSynced:true
     };
 }
 
-function mergeCloudReceivingLedger(rows){
+
+function mergeCloudReceivingLedger(rows,options={}){
     let changed=false;
 
     for(const raw of (Array.isArray(rows)?rows:[]).slice().reverse()){
@@ -2179,6 +2204,8 @@ function mergeCloudReceivingLedger(rows){
                 existing.cloudSynced=true;
                 changed=true;
             }
+            if(tx.orderCycleId && existing.orderCycleId!==tx.orderCycleId){existing.orderCycleId=tx.orderCycleId;changed=true;}
+            if(tx.syncCreatedAt && !existing.syncCreatedAt){existing.syncCreatedAt=tx.syncCreatedAt;}
             continue;
         }
 
@@ -2207,9 +2234,12 @@ function mergeCloudReceivingLedger(rows){
     /*
        Rebuild quantities from the transaction ledger instead of applying
        remote deltas incrementally. Every PC therefore converges to the
-       same receiving state after refresh/sign-in.
+       same receiving state after refresh/sign-in. A multi-page Delta V4
+       pass defers this to one rebuild after its last page.
     */
-    rebuildReceivingQuantitiesFromLedger();
+    if(options?.deferRebuild!==true){
+        rebuildReceivingQuantitiesFromLedger();
+    }
 
     return changed;
 }
@@ -2235,6 +2265,251 @@ async function repairSharedReceivingLedgerFromLocal(){
     }
 
     return await flushCloudWorkspaceQueue();
+}
+
+/* Delta V4: the server returns only the current workspace (rows of orders in
+   the Active Order Manifest plus every orderless/Unassigned row). V3 stays as
+   the fallback when V4 is not deployed or cannot prove a safe resume point. */
+const RECEIVING_DELTA_V4_RPC="list_pharmflow_workspace_transactions_delta_v4";
+const RECEIVING_DELTA_V4_PAGE_LIMIT=1000;
+const RECEIVING_DELTA_V4_MAX_PASSES=3;
+
+/* Order Cycle Identity (approved rule). A receipt of an active order belongs
+   to its current cycle when it carries that cycle id or, for receipts written
+   before cycle identity, when the server stored it at or after the cycle
+   start. Orderless receipts, orders without a known cycle (V3 fallback,
+   pre-migration server) and local receipts not yet confirmed are kept. */
+function receivingTxInCurrentOrderCycle(tx){
+    const order=normalizeOrderNumber(tx?.selectedOrderNumber||tx?.orderId||tx?.orderNumber||"");
+    if(!order) return true;
+    const cycle=PharmFlowCloudWorkspace.orderCycles?.[order];
+    if(!cycle?.cycleId) return true;
+    if(tx?.orderCycleId) return tx.orderCycleId===cycle.cycleId;
+    if(tx?.syncCreatedAt && cycle.startedAt){
+        const stored=Date.parse(tx.syncCreatedAt),started=Date.parse(cycle.startedAt);
+        if(Number.isFinite(stored) && Number.isFinite(started)) return stored>=started;
+    }
+    return true;
+}
+
+function receivingOrderCyclesFromPage(page){
+    const cycles={};
+    const source=page?.order_cycles && typeof page.order_cycles==="object" ? page.order_cycles : {};
+    for(const [key,value] of Object.entries(source)){
+        const order=normalizeOrderNumber(key);
+        if(order && value?.cycle_id) cycles[order]={cycleId:String(value.cycle_id),startedAt:value.started_at||null};
+    }
+    return cycles;
+}
+
+/* Called on the first page of a full (non-resumed) V4 pass, which re-reads
+   every current-cycle receipt. Local confirmed receipts of an order whose
+   cycle is new to this PC and that do not carry that cycle are dropped from
+   the local workspace copy (the server ledger keeps them, untouched); the
+   pass restores every receipt that belongs to the current cycle. */
+function applyReceivingOrderCycles(cycles){
+    const previous=PharmFlowCloudWorkspace.orderCycles||{};
+    PharmFlowCloudWorkspace.orderCycles=cycles;
+    const changed=new Set(Object.keys(cycles).filter(order=>previous[order]?.cycleId!==cycles[order].cycleId));
+    if(!changed.size || !Array.isArray(AppState?.workspace?.receivingHistory)) return false;
+    const before=AppState.workspace.receivingHistory.length;
+    AppState.workspace.receivingHistory=AppState.workspace.receivingHistory.filter(tx=>{
+        const order=normalizeOrderNumber(tx?.selectedOrderNumber||tx?.orderId||tx?.orderNumber||"");
+        if(!order || !changed.has(order)) return true;
+        if(tx?.orderCycleId) return tx.orderCycleId===cycles[order].cycleId;
+        return tx?.cloudSynced!==true;
+    });
+    return AppState.workspace.receivingHistory.length!==before;
+}
+
+function isReceivingDeltaV4Unavailable(error){
+    const message=[error?.code,error?.message,error?.details,error?.hint]
+        .filter(Boolean).join(" ");
+    return /PGRST202|list_pharmflow_workspace_transactions_delta_v4.*(does not exist|schema cache)|Receiving sync horizon unavailable/i.test(message);
+}
+
+function receivingDeltaV4ScopeKey(page){
+    const orders=(Array.isArray(page?.active_orders)?page.active_orders:[])
+        .map(value=>normalizeOrderNumber(value)).filter(Boolean).sort();
+    // The open cycle of each order is part of the scope: a re-uploaded order
+    // number restarts the pass, like a newly activated order.
+    const cycles=receivingOrderCyclesFromPage(page);
+    return JSON.stringify([
+        page?.workspace_generation??null,
+        page?.manifest_generation??null,
+        orders,
+        orders.map(order=>cycles[order]?.cycleId||null)
+    ]);
+}
+
+function receivingDeltaV4MatchesLocalOrders(page){
+    const server=new Set((Array.isArray(page?.active_orders)?page.active_orders:[])
+        .map(value=>normalizeOrderNumber(value)).filter(Boolean));
+    const local=getActiveReceivingOrderSetForCloud();
+    if(server.size!==local.size) return false;
+    for(const order of server){
+        if(!local.has(order)) return false;
+    }
+    return true;
+}
+
+function receivingDeltaV4CanResume(){
+    const cloud=PharmFlowCloudWorkspace;
+    return cloud.receivingCursorMode==="v4" &&
+        cloud.receivingBootstrapComplete===true &&
+        !!cloud.receivingCursorKey &&
+        !!cloud.receivingCursorCreatedAt;
+}
+
+function receivingDeltaV4FirstPageParams(pharmacyId){
+    const resume=receivingDeltaV4CanResume();
+    return {
+        p_pharmacy_id:pharmacyId,
+        p_after_created_at:resume?PharmFlowCloudWorkspace.receivingCursorCreatedAt:null,
+        p_after_transaction_id:resume?PharmFlowCloudWorkspace.receivingCursorTransactionId:null,
+        p_limit:RECEIVING_DELTA_V4_PAGE_LIMIT,
+        p_pass_horizon:null
+    };
+}
+
+/* Startup sends the first V4 page together with the manifest and generation
+   reads (one network wave instead of three). The page is only used when it
+   was requested for the same scope and cursor, and only after the manifest is
+   applied; a page whose manifest revision or workspace generation differs
+   from what was applied is discarded and read again. */
+function startReceivingDeltaV4Prefetch(pharmacyId,scope){
+    if(PharmFlowCloudWorkspace.receivingDeltaV4Unavailable===true ||
+       !pharmacyId || typeof authRpc!=="function"){
+        PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=null;
+        return null;
+    }
+    const params=receivingDeltaV4FirstPageParams(pharmacyId);
+    const promise=Promise.resolve().then(()=>authRpc(RECEIVING_DELTA_V4_RPC,params));
+    promise.catch(()=>{});
+    const prefetch={scope,key:JSON.stringify(params),promise,at:Date.now()};
+    PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=prefetch;
+    return prefetch;
+}
+
+function takeReceivingDeltaV4Prefetch(params,readScope){
+    const prefetch=PharmFlowCloudWorkspace.receivingDeltaV4Prefetch;
+    PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=null;
+    if(!prefetch || prefetch.scope!==readScope || prefetch.key!==JSON.stringify(params) ||
+       Date.now()-Number(prefetch.at||0)>15000) return null;
+    return prefetch.promise;
+}
+
+function receivingDeltaV4PageMatchesAppliedAuthority(page){
+    const cloud=PharmFlowCloudWorkspace;
+    if(Number(page?.manifest_revision||0)!==Number(cloud.activeManifestRevision||0)) return false;
+    if(cloud.generation!==null && cloud.generation!==undefined &&
+       page?.workspace_generation!==null && page?.workspace_generation!==undefined &&
+       Number(page.workspace_generation)!==Number(cloud.generation)) return false;
+    return true;
+}
+
+async function pullReceivingLedgerDeltaV4(pharmacyId,readScope){
+    const cloud=PharmFlowCloudWorkspace;
+    const scopeChanged=()=>pharmacyId!==cloudWorkspacePharmacyId() ||
+        (typeof activeOrderAuthorityScope==="function" && readScope!==activeOrderAuthorityScope());
+    let changedAny=false;
+    let merged=false;
+
+    for(let pass=0;pass<RECEIVING_DELTA_V4_MAX_PASSES;pass++){
+        const resume=receivingDeltaV4CanResume();
+        let afterCreatedAt=resume?cloud.receivingCursorCreatedAt:null;
+        let afterTransactionId=resume?cloud.receivingCursorTransactionId:null;
+        let passHorizon=null;
+        let passKey=null;
+        let finalPage=null;
+        let restart=false;
+
+        while(true){
+            const params={
+                p_pharmacy_id:pharmacyId,
+                p_after_created_at:afterCreatedAt,
+                p_after_transaction_id:afterTransactionId,
+                p_limit:RECEIVING_DELTA_V4_PAGE_LIMIT,
+                p_pass_horizon:passHorizon
+            };
+            let result=null;
+            const prefetched=passKey===null?takeReceivingDeltaV4Prefetch(params,readScope):null;
+            if(prefetched){
+                try{
+                    result=await prefetched;
+                    const early=Array.isArray(result)?result[0]:result;
+                    if(!receivingDeltaV4PageMatchesAppliedAuthority(early)) result=null;
+                }catch(_){
+                    result=null;
+                }
+                if(scopeChanged()) return {aborted:true};
+            }
+            if(result===null){
+                result=await authRpc(RECEIVING_DELTA_V4_RPC,params);
+            }
+            if(scopeChanged()) return {aborted:true};
+
+            const page=Array.isArray(result)?result[0]:result;
+            if(!page || typeof page!=="object" || !Array.isArray(page.rows)){
+                throw new Error("Receiving ledger response invalid");
+            }
+
+            const key=receivingDeltaV4ScopeKey(page);
+            if(passKey===null){
+                passKey=key;
+                // Every later page of this pass is bounded by the first
+                // page's horizon, so the final safe_cursor covers the pass.
+                passHorizon=page.pass_horizon||null;
+                if(resume && key!==cloud.receivingCursorKey){
+                    restart=true;
+                    break;
+                }
+                if(!resume && applyReceivingOrderCycles(receivingOrderCyclesFromPage(page))){
+                    changedAny=true;
+                    merged=true;
+                }
+            }
+            else if(key!==passKey){
+                restart=true;
+                break;
+            }
+
+            if(page.rows.length){
+                cloud.applyingRemote=true;
+                if(mergeCloudReceivingLedger(page.rows,{deferRebuild:true})){
+                    changedAny=true;
+                }
+                merged=true;
+            }
+
+            finalPage=page;
+            if(page.has_more!==true || !page.rows.length) break;
+            afterCreatedAt=page.next_cursor?.created_at??null;
+            afterTransactionId=page.next_cursor?.transaction_id??null;
+            if(!afterCreatedAt) throw new Error("Receiving ledger cursor missing");
+        }
+
+        if(restart){
+            // The active-order scope changed: read the new scope from the start.
+            cloud.receivingCursorKey=null;
+            cloud.receivingBootstrapComplete=false;
+            continue;
+        }
+
+        const safe=finalPage?.safe_cursor||{};
+        cloud.receivingCursorMode="v4";
+        cloud.receivingCursorCreatedAt=safe.created_at??null;
+        cloud.receivingCursorTransactionId=safe.transaction_id??"";
+        cloud.receivingBootstrapComplete=!!safe.created_at;
+        // Rows the local manifest could not place yet are re-read once the
+        // local manifest catches up with the server's active orders.
+        cloud.receivingCursorKey=receivingDeltaV4MatchesLocalOrders(finalPage)?passKey:null;
+        if(merged) rebuildReceivingQuantitiesFromLedger();
+        return {changedAny,snapshotComplete:true};
+    }
+
+    if(merged) rebuildReceivingQuantitiesFromLedger();
+    return {changedAny,snapshotComplete:false};
 }
 
 async function pullCloudWorkspaceTransactions(options={}){
@@ -2303,8 +2578,35 @@ async function pullCloudWorkspaceTransactions(options={}){
         const pageLimit=500;
         let changedAny=false;
         let snapshotComplete=false;
+        let useV3=PharmFlowCloudWorkspace.receivingDeltaV4Unavailable===true;
 
-        while(true){
+        if(!useV3){
+            try{
+                const v4=await pullReceivingLedgerDeltaV4(pharmacyId,readScope);
+                if(v4.aborted) return false;
+                changedAny=v4.changedAny;
+                snapshotComplete=v4.snapshotComplete;
+            }
+            catch(error){
+                if(PharmFlowCloudWorkspace.receivingSyncOwner!==readOwner) return false;
+                if(!isReceivingDeltaV4Unavailable(error)) throw error;
+                Logger.warn("Receiving Delta V4 unavailable; using V3",error);
+                PharmFlowCloudWorkspace.receivingDeltaV4Unavailable=true;
+                useV3=true;
+            }
+        }
+
+        if(useV3 && PharmFlowCloudWorkspace.receivingCursorMode!=="v3"){
+            // A V4 cursor is scoped to the current workspace; V3 reads the
+            // whole ledger and must start from its own beginning.
+            PharmFlowCloudWorkspace.receivingCursorMode="v3";
+            PharmFlowCloudWorkspace.receivingCursorKey=null;
+            PharmFlowCloudWorkspace.receivingCursorCreatedAt=null;
+            PharmFlowCloudWorkspace.receivingCursorTransactionId=null;
+            PharmFlowCloudWorkspace.receivingBootstrapComplete=false;
+        }
+
+        while(useV3){
             const rows=await authRpc(
                 "list_pharmflow_cloud_transactions_delta_v3",
                 {
@@ -2372,7 +2674,8 @@ async function pullCloudWorkspaceTransactions(options={}){
 
         if(!changedAny && typeof UI!=="undefined" && UI.initialized===true &&
            document.getElementById('page-dashboard')?.dataset.receivingState!==getReceivingHydrationState().toLowerCase())refreshEntireUI?.();
-        return true;
+        // V3 only leaves its loop complete; a V4 scope that never settled is not ready.
+        return snapshotComplete;
       }
       catch(error){
         if(PharmFlowCloudWorkspace.receivingSyncOwner!==readOwner)return false;
@@ -2457,11 +2760,21 @@ async function restoreCloudWorkspaceOnLogin(){
     const pending=Promise.resolve().then(async()=>{
         try{
             setCloudWorkspaceStatus("syncing");
-            const generation=await getCloudWorkspaceGeneration();
+            // Generation, manifest and the first ledger page are independent
+            // server reads: send them together. The ledger page is applied
+            // only after the manifest and generation below have settled.
+            const serial=PharmFlowCloudWorkspace.activeManifestReadSerial;
+            startReceivingDeltaV4Prefetch(pharmacyId,scope);
+            const [generationRead,manifestRead]=await Promise.allSettled([
+                getCloudWorkspaceGeneration(),
+                pullActiveOrderManifestAuthority({clearIfMissing:true})
+            ]);
+            if(generationRead.status==="rejected")throw generationRead.reason;
+            const generation=generationRead.value;
             if(scope!==activeOrderAuthorityScope() || generation===null)return false;
             PharmFlowCloudWorkspace.generation=generation;
-            const serial=PharmFlowCloudWorkspace.activeManifestReadSerial;
-            const manifestReady=await pullActiveOrderManifestAuthority({clearIfMissing:true});
+            if(manifestRead.status==="rejected")throw manifestRead.reason;
+            const manifestReady=manifestRead.value;
             if(scope!==activeOrderAuthorityScope())return false;
             if(!manifestReady && !isAuthoritativeEmptyActiveOrderManifest(serial))return false;
             // Manifest + ledger are the authorities. A legacy workspace read
@@ -2775,6 +3088,15 @@ function initializePharmFlowCloudWorkspace(){
         ensureCloudAccountContextIsolation();
         PharmFlowCloudWorkspace.startupAuthorityReady=false;
         ensureStartupCloudAuthority();
+        // The finalized archive decides which orderless receipts are history
+        // for the dashboard counters. Start it with the receiving authority
+        // (after permissions) so it never adds a round trip to startup.
+        Promise.resolve(window.PharmFlowPermissions?.whenReady?.()).then(()=>{
+            if((!window.PharmFlowPermissions || window.PharmFlowPermissions.allowed("RECEIVING")) &&
+               typeof restoreHistoricalArchive==="function"){
+                return restoreHistoricalArchive({ifNotLoaded:true});
+            }
+        }).catch(()=>{});
     });
 
     /* B10 Clean20 — Idle polling consolidation (building on Clean16).

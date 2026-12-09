@@ -48,6 +48,10 @@ Legend: **[V]** verified in this onboarding from source or live read-only querie
 
 Production lists 95 applied migrations. `supabase/migrations/` holds 56 files. Several Production migrations live only in `proposals/staging/` or in release documents, not in `supabase/migrations/`: `item_movement_module`, `batch_legacy_movement_items`, `receiving_history_transfers_release`, `sec007_production_trusted_session_gate_20261028` and `owner_export_global_items_v2_before_statement`. Older history is in root `PHASE*.sql`. Before any database work, compare against `list_migrations` on the live project. Never trust the folder alone.
 
+### Receiving ledger read (Delta V4, Staging only since 8 Dec 2026)
+- RPC `list_pharmflow_workspace_transactions_delta_v4(p_pharmacy_id, p_after_created_at, p_after_transaction_id, p_limit, p_pass_horizon)` → jsonb `{rows, has_more, next_cursor, safe_cursor, pass_horizon, active_orders, manifest_revision, workspace_generation}`. Source `supabase/migrations/20261209000000_receiving_workspace_delta_v4.sql`.
+- Client: root `cloud-workspace.js` → `pullCloudWorkspaceTransactions` → `pullReceivingLedgerDeltaV4` (fallback V3 loop). State `receivingCursorMode`, `receivingCursorKey`, `receivingDeltaV4Unavailable`. Tests `tests/receiving-delta-v4-*.test.cjs`.
+
 ## 4. Staging (`tovkcakucyagvbzvlnks`) [V 6 Dec 2026, after functional sync]
 
 - Hibernates when idle. Wake it with a public API request (for example `rpc/get_public_setup_status` with the publishable key), then retry SQL. Postgres 17.11.

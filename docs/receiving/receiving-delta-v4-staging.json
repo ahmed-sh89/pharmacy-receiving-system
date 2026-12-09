@@ -1,0 +1,21 @@
+{
+  "production_base": "4ac7fb58c0ffc5f0613cf21ec749dc1407f7077a",
+  "scope": "Receiving Delta V4 fast startup, parallel startup requests, startup render/request de-duplication, archive-consistent counters and Order Cycle Identity, Staging only (8-9 December 2026). vite.config.js is the Staging preview allowance and must be excluded from any Production PR.",
+  "changes": {
+    "PHARMFLOW_CHANGELOG.md": "72fb452e6b48286feba5f296efbe7f59df15ec5b",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "ac9475fca8ffa49f191a8116dc3c00f46f6b626e",
+    "cloud-workspace.js": "9f9b0cb418e0c151d18b6c16f5537a1eec571ee1",
+    "index.html": "bd2ab1b307bd0fbd02d0165dafebc49080131f06",
+    "js/app.js": "db186f76f15703ba53f42ba56f4e950ea97a4671",
+    "js/auth.js": "f9643e253b87cf72de95deb65743cdf9e5333bb8",
+    "js/master-gtin.js": "1bd7dfd680e265fb1041a1e57de55542373eb198",
+    "js/orders.js": "398830e632a3803b8ecd9b454e643a52ce4388b4",
+    "js/permissions.js": "bd65872c95e6ace79359364e5466c2418b2bdd28",
+    "js/receiving-recovery.js": "eca12d7157bbea1e69d20ab7fe9860e6ad25adeb",
+    "js/reports.js": "f5f34a3de031be4f186c5826c444962877044431",
+    "js/session.js": "61db7dcb8e14beb40e3203af7527ed5d5a0942f4",
+    "tests/receiving-duplicate-line-allocation.test.cjs": "e470e349c662947ebc9d73f2e5ae59b812beb8d6",
+    "tests/receiving-final-projection.test.cjs": "a50b6a900dd80db402467922d3f3725c66a42b0f",
+    "ui.js": "de23c8833fdf34ca2306782c8e382bb0b2fbe450"
+  }
+}
