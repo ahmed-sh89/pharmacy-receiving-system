@@ -106,8 +106,7 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.pharmflow_sync_order_cycles_v1() FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS pharmflow_sync_order_cycles_v1 ON public.pharmflow_active_order_manifest_v1;
-CREATE TRIGGER pharmflow_sync_order_cycles_v1
+CREATE OR REPLACE TRIGGER pharmflow_sync_order_cycles_v1
     AFTER INSERT OR UPDATE OF manifest OR DELETE ON public.pharmflow_active_order_manifest_v1
     FOR EACH ROW EXECUTE FUNCTION public.pharmflow_sync_order_cycles_v1();
 
@@ -133,8 +132,7 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.pharmflow_stamp_receipt_order_cycle_v1() FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS pharmflow_stamp_receipt_order_cycle_v1 ON public.pharmflow_receiving_transactions_v1;
-CREATE TRIGGER pharmflow_stamp_receipt_order_cycle_v1
+CREATE OR REPLACE TRIGGER pharmflow_stamp_receipt_order_cycle_v1
     BEFORE INSERT ON public.pharmflow_receiving_transactions_v1
     FOR EACH ROW EXECUTE FUNCTION public.pharmflow_stamp_receipt_order_cycle_v1();
 
