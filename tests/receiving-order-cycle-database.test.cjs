@@ -13,6 +13,20 @@ const MIGRATIONS = [
     "20261209001447_receiving_workspace_delta_v4_single_snapshot.sql",
     "20261209020000_receiving_order_cycle_identity.sql"
 ].map(name => path.join(__dirname, "../supabase/migrations", name));
+const RELEASE = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261025115032_authorization_permissions_release_20261025.sql"), "utf8");
+const HISTORICAL_DELETE = (() => {
+    const a = RELEASE.indexOf("CREATE OR REPLACE FUNCTION public.delete_all_pharmflow_historical_data_v2");
+    return RELEASE.slice(a, RELEASE.indexOf("$function$", RELEASE.indexOf("AS $function$", a) + 13) + 10) + ";";
+})();
+// Pre-migration objects the migration touches besides the ledger/manifest.
+const HISTORY_STUBS = `
+    CREATE SCHEMA IF NOT EXISTS auth;
+    CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$;
+    CREATE OR REPLACE FUNCTION pharmflow_auth_private.require_receiving_compat(uuid, text, boolean, text) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+    CREATE OR REPLACE FUNCTION public.is_pharmacy_admin(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+    CREATE TABLE public.pharmflow_order_source_items (pharmacy_id uuid, order_number text, item_code text);
+    CREATE TABLE public.pharmflow_finalized_archives_v1 (pharmacy_id uuid, archive_id text, order_numbers text[], closed_at timestamptz, archive_payload jsonb);
+`;
 const PH = "00000000-0000-4000-8000-000000000084";
 const OTHER = "00000000-0000-4000-8000-000000000099";
 
@@ -29,7 +43,7 @@ async function database(seed = "") {
         END; $$;
         CREATE FUNCTION public.pharmflow_receiving_member_v2(uuid)
         RETURNS boolean LANGUAGE sql AS $$ SELECT $1 <> '${OTHER}'::uuid $$;
-        CREATE TABLE public.pharmflow_workspace_generation_v1 (pharmacy_id uuid PRIMARY KEY, generation bigint, reset_at timestamptz);
+        CREATE TABLE public.pharmflow_workspace_generation_v1 (pharmacy_id uuid PRIMARY KEY, generation bigint, reset_at timestamptz, reset_by uuid);
         CREATE TABLE public.pharmflow_active_order_manifest_v1 (
             pharmacy_id uuid PRIMARY KEY, manifest jsonb, revision bigint,
             updated_at timestamptz, workspace_generation bigint);
@@ -42,8 +56,9 @@ async function database(seed = "") {
             device_id text, occurred_at timestamptz, payload jsonb,
             created_at timestamptz NOT NULL DEFAULT now(),
             PRIMARY KEY (pharmacy_id, transaction_id));
-        INSERT INTO public.pharmflow_workspace_generation_v1 VALUES ('${PH}', 7, NULL);
+        INSERT INTO public.pharmflow_workspace_generation_v1 VALUES ('${PH}', 7, NULL, NULL);
     `);
+    await db.exec(HISTORY_STUBS + HISTORICAL_DELETE);
     await db.exec(fs.readFileSync(MIGRATIONS[0], "utf8"));
     await db.exec(fs.readFileSync(MIGRATIONS[1], "utf8"));
     if (seed) await db.exec(seed);
@@ -377,12 +392,13 @@ test("manual Staging script: one transaction, refuses a second run, records vers
             CREATE SCHEMA pharmflow_auth_private;
             CREATE FUNCTION pharmflow_auth_private.require_access(uuid, text, boolean, text, text) RETURNS void LANGUAGE sql AS $$ SELECT $$;
             CREATE FUNCTION public.pharmflow_receiving_member_v2(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
-            CREATE TABLE public.pharmflow_workspace_generation_v1 (pharmacy_id uuid PRIMARY KEY, generation bigint, reset_at timestamptz);
+            CREATE TABLE public.pharmflow_workspace_generation_v1 (pharmacy_id uuid PRIMARY KEY, generation bigint, reset_at timestamptz, reset_by uuid);
             CREATE TABLE public.pharmflow_active_order_manifest_v1 (pharmacy_id uuid PRIMARY KEY, manifest jsonb, revision bigint, updated_at timestamptz, workspace_generation bigint);
             CREATE TABLE public.pharmflow_orders (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), pharmacy_id uuid, order_number text, status text, uploaded_at timestamptz, received_at timestamptz);
             CREATE TABLE public.pharmflow_receiving_transactions_v1 (pharmacy_id uuid NOT NULL, transaction_id text NOT NULL, order_number text, item_code text, item_name text, gtin text, quantity numeric, source text, device_id text, occurred_at timestamptz, payload jsonb, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (pharmacy_id, transaction_id));
             CREATE SCHEMA supabase_migrations;
             CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text, created_by text, idempotency_key text UNIQUE, rollback text[]);`);
+        await fresh.exec(HISTORY_STUBS + HISTORICAL_DELETE);
         await fresh.exec(fs.readFileSync(MIGRATIONS[0], "utf8"));
         await fresh.exec(fs.readFileSync(MIGRATIONS[1], "utf8"));
         await fresh.exec(manual);

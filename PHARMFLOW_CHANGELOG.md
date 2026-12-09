@@ -1,6 +1,7 @@
 ## 9 December 2026 — Startup render/request de-duplication, archive-consistent counters, Order Cycle Identity (Staging only)
 
 - Order Cycle Identity corrected after owner review: new migration `20261209020000_receiving_order_cycle_identity.sql` (replaces unapplied draft `20261209005500`): new-cycle-on-entry manifest trigger with end reasons, server-only receipt stamping, deferred current-cycle balance guard, fail-closed backfill with review RPC `list_pharmflow_order_cycle_review_v1` (added to `rpcRules`), LEGACY attribution of earlier receipts. Manual Staging script with migration-history row in `proposals/staging/`. Not applied.
+- Reset Receipt Archive added to the same migration: `pharmflow_receiving_reset_archive_v1`, transaction-bound Reset marker, statement-level archive trigger, read RPC `list_pharmflow_reset_receipt_archive_v1` (`rpcRules`), `delete_all_pharmflow_historical_data_v2` clears and verifies it. Reset unchanged. Not applied.
 
 Startup renders once and sends each read once; Extra Items and Receiving Activity use the same archive rule and never show a count that changes after load; a re-uploaded order number is a new cycle that starts from zero (new forward migration `20261209005500_receiving_order_cycle_identity.sql`, pending application on Staging). Production untouched.
 
