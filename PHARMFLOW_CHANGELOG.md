@@ -1,3 +1,27 @@
+## 9 December 2026 — Staging application tests and faster startup permissions (Staging only)
+
+Order cycle, Reset archive and archive clearing verified in the real app on a dedicated Staging test pharmacy; Item Movement unaffected. Startup sends the permission read together with the account context read (one round trip fewer): ready 4.0 s → 1.6 s against `main` on the same data. Production untouched.
+
+## 9 December 2026 — Startup render/request de-duplication, archive-consistent counters, Order Cycle Identity (Staging only)
+
+- Order Cycle Identity corrected after owner review: new migration `20261209030102_receiving_order_cycle_identity.sql` (applied on Staging by the owner; file renamed from `20261209020000` to the recorded version) (replaces unapplied draft `20261209005500`): new-cycle-on-entry manifest trigger with end reasons, server-only receipt stamping, deferred current-cycle balance guard, fail-closed backfill with review RPC `list_pharmflow_order_cycle_review_v1` (added to `rpcRules`), LEGACY attribution of earlier receipts. Manual Staging script with migration-history row in `proposals/staging/`. Not applied.
+- Reset Receipt Archive added to the same migration: `pharmflow_receiving_reset_archive_v1`, transaction-bound Reset marker, statement-level archive trigger, read RPC `list_pharmflow_reset_receipt_archive_v1` (`rpcRules`), `delete_all_pharmflow_historical_data_v2` clears and verifies it. Reset unchanged. Not applied.
+- Backfill made strict fail-closed: `importedAt`/manifest `updated_at` no longer used; already-active orders start at migration server time; unproven earlier receipts → LEGACY + review. Not applied.
+
+Startup renders once and sends each read once; Extra Items and Receiving Activity use the same archive rule and never show a count that changes after load; a re-uploaded order number is a new cycle that starts from zero (new forward migration `20261209005500_receiving_order_cycle_identity.sql`, pending application on Staging). Production untouched.
+
+## 9 December 2026 — Delta V4 single-snapshot migration (Staging only)
+
+Forward migration `20261209001447_receiving_workspace_delta_v4_single_snapshot.sql` applied to Staging: manifest and workspace generation are read in one statement. No contract, permission or data change. Production untouched.
+
+## 9 December 2026 — Parallel startup requests (Staging only)
+
+Startup sends independent authority reads together (claim with context; generation, manifest and the first receiving page together) with a revision and generation consistency check. No database change. READY FOR TEST.
+
+## 8 December 2026 — Receiving Delta V4 fast startup (Staging only)
+
+Startup and sync read only the current workspace (active orders plus Unassigned rows) through the new read-only RPC `list_pharmflow_workspace_transactions_delta_v4`, with a safe resume cursor. V3, tables, RLS, grants and write functions are unchanged. Staging only; READY FOR TEST.
+
 ## 6 December 2026 — Staging functional sync (Staging only, no Production change)
 
 Staging Supabase now matches Production for code-relevant RPCs, RLS policies, grants and Edge Functions. The owner accepted it on Staging (ALL PASS), so it is USER VERIFIED and DONE within the tested scope. Documented legacy differences remain intentionally, and open security items are unchanged. No application, Production database or deployment change.

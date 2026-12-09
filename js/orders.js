@@ -17,7 +17,7 @@ function initializeOrderLifecycle(){
         deleteMasterButton.dataset.bound="1";
         deleteMasterButton.addEventListener("click",requestDeleteGlobalGTINMaster);
     }
-    setTimeout(()=>{refreshOrderLifecycleRegistry().catch(()=>{});},250);
+    setTimeout(()=>{refreshOrderLifecycleRegistry({ifNotLoaded:true}).catch(()=>{});},250);
 }
 
 function normalizeOrderNumber(value){
@@ -196,14 +196,37 @@ async function markWorkspaceOrdersReceived(orderNumbers){
     return true;
 }
 
-async function refreshOrderLifecycleRegistry(){
-    if(typeof authRpc!=="function"||typeof AuthState==="undefined"||!AuthState.context||!AuthState.context.pharmacy_id){return [];}
-    try{
-        const result=await authRpc("list_pharmflow_orders",{p_pharmacy_id:AuthState.context.pharmacy_id});
-        OrderLifecycleEngine.records=Array.isArray(result)?result:[];
-        renderOrderLifecycleRegistry();
-        return OrderLifecycleEngine.records;
-    }catch(error){Logger.warn("Order registry refresh failed",error);return [];}
+/* One registry read at a time per pharmacy. Writers (upload, finalize,
+   discard) call without options and get a read that starts after any read
+   already in flight; passive refreshers pass {ifNotLoaded:true} and reuse the
+   loaded or loading registry instead of issuing duplicate requests. */
+let orderLifecycleRefresh=null,orderLifecycleRefreshAgain=null,orderLifecycleLoadedPharmacy=null;
+function refreshOrderLifecycleRegistry(options={}){
+    if(typeof authRpc!=="function"||typeof AuthState==="undefined"||!AuthState.context||!AuthState.context.pharmacy_id){return Promise.resolve([]);}
+    const pharmacyId=AuthState.context.pharmacy_id;
+    if(options?.ifNotLoaded===true){
+        if(orderLifecycleRefresh?.pharmacyId===pharmacyId)return orderLifecycleRefresh.promise;
+        if(orderLifecycleLoadedPharmacy===pharmacyId)return Promise.resolve(OrderLifecycleEngine.records||[]);
+    }else if(orderLifecycleRefresh){
+        if(!orderLifecycleRefreshAgain){
+            orderLifecycleRefreshAgain=orderLifecycleRefresh.promise.catch(()=>[]).then(()=>{orderLifecycleRefreshAgain=null;return refreshOrderLifecycleRegistry();});
+        }
+        return orderLifecycleRefreshAgain;
+    }
+    const entry={pharmacyId,promise:null};
+    entry.promise=(async()=>{
+        try{
+            const result=await authRpc("list_pharmflow_orders",{p_pharmacy_id:pharmacyId});
+            if(AuthState.context?.pharmacy_id!==pharmacyId)return [];
+            OrderLifecycleEngine.records=Array.isArray(result)?result:[];
+            orderLifecycleLoadedPharmacy=pharmacyId;
+            renderOrderLifecycleRegistry();
+            return OrderLifecycleEngine.records;
+        }catch(error){Logger.warn("Order registry refresh failed",error);return [];}
+        finally{if(orderLifecycleRefresh===entry)orderLifecycleRefresh=null;}
+    })();
+    orderLifecycleRefresh=entry;
+    return entry.promise;
 }
 
 function renderOrderLifecycleRegistry(){

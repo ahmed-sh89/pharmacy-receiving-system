@@ -1020,13 +1020,30 @@ async function uploadGlobalMasterGTINInChunks(records,sourceFile){
     return row || {version:String(importId),item_count:records.length};
 }
 
-async function getGlobalMasterGTINCloudMeta(){
+/* Startup asks for the same version metadata from three places within a
+   second. Callers share one read in flight and its answer for 2 seconds;
+   a later check always reads the server again. */
+let globalMasterGTINCloudMetaRead=null;
+function getGlobalMasterGTINCloudMeta(){
     if(typeof authRpc !== "function" || typeof AuthState === "undefined" || !AuthState.context || !AuthState.context.pharmacy_id){
-        return null;
+        return Promise.resolve(null);
     }
-    const result=await authRpc("get_pharmflow_master_cache_meta_v2",{});
-    const row=Array.isArray(result)?result[0]:result;
-    return row || null;
+    const pharmacyId=AuthState.context.pharmacy_id;
+    const shared=globalMasterGTINCloudMetaRead;
+    if(shared && shared.pharmacyId===pharmacyId && (!shared.settledAt || Date.now()-shared.settledAt<2000)){
+        return shared.promise;
+    }
+    const entry={pharmacyId,settledAt:0,promise:null};
+    entry.promise=authRpc("get_pharmflow_master_cache_meta_v2",{}).then(result=>{
+        entry.settledAt=Date.now();
+        const row=Array.isArray(result)?result[0]:result;
+        return row || null;
+    },error=>{
+        if(globalMasterGTINCloudMetaRead===entry) globalMasterGTINCloudMetaRead=null;
+        throw error;
+    });
+    globalMasterGTINCloudMetaRead=entry;
+    return entry.promise;
 }
 
 async function performGlobalMasterGTINSync(options = {}){

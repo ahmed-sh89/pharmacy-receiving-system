@@ -5,6 +5,36 @@
    SMART UI ENGINE
 ===================================================== */
 
+/* Startup render gate: while the protected workspace is booting (hidden
+   behind workspaceBooting/authLocked), full-screen renders requested by
+   archive, manifest, ledger and module events are recorded instead of
+   executed. Startup renders once, after the authoritative state settles.
+   Outside startup the gate is open and every render runs immediately. */
+const PharmFlowRenderGate={
+    depth:0,
+    pending:false,
+    suspend(){this.depth+=1;},
+    resume(){
+        this.depth=Math.max(0,this.depth-1);
+        if(this.depth||!this.pending)return false;
+        this.pending=false;
+        return true;
+    },
+    defer(){
+        if(!this.depth)return false;
+        this.pending=true;
+        return true;
+    },
+    // The single startup render: runs now and clears what it covers.
+    renderNow(render){
+        const depth=this.depth;
+        this.depth=0;this.pending=false;
+        try{return render?.();}finally{this.depth=depth;}
+    },
+    get suspended(){return this.depth>0;}
+};
+if(typeof window!=="undefined")window.PharmFlowRenderGate=PharmFlowRenderGate;
+
 const UI = {
 
     initialized:false,
@@ -1631,6 +1661,8 @@ function bindUIStateEvents(){
 
 function refreshEntireUI(){
 
+    if(typeof PharmFlowRenderGate!=="undefined"&&PharmFlowRenderGate.defer()) return;
+
     if(typeof refreshSafeAccountIdentity === "function"){ refreshSafeAccountIdentity(); }
 
     refreshHeader();
@@ -1935,7 +1967,18 @@ function renderReceivingHydrationPlaceholder(){
     return true;
 }
 
+/* Receiving Activity is an operational counter: the same archive rule as
+   Extra Items (archived orderless receipts are history) and only receipts of
+   the current cycle of each active order. History stays in its own views. */
+function getOperationalReceivingActivity(){
+    const ledger=AppState.workspace?.receivingHistory||[];
+    return typeof getOperationalReceivingLedger==="function"
+        ? getOperationalReceivingLedger(ledger)
+        : ledger;
+}
+
 function refreshDashboard(){
+    if(typeof PharmFlowRenderGate!=="undefined"&&PharmFlowRenderGate.defer()) return;
     if(renderReceivingHydrationPlaceholder()) return;
 
     /* 2C.10.5.3 authority gate: no active Order means no operational metrics.
@@ -1989,7 +2032,7 @@ function refreshDashboard(){
                 toNumber(i.receivedQty,0)>toNumber(i.orderedQty,0)
             ).length,
             manualItems:scopedItems.filter(i=>i.manual===true).length,
-            totalScans:(AppState.workspace?.receivingHistory||[]).filter(tx=>{
+            totalScans:getOperationalReceivingActivity().filter(tx=>{
                 const item=getItemByCode?.(tx.itemCode);
                 const localDevice=
                     typeof ensureDeviceId==="function"
@@ -2005,7 +2048,7 @@ function refreshDashboard(){
         } : {
             ...stats,
             remainingUnits:AppState.workspace.orderData.reduce((sum,item)=>sum+Math.max(0,toNumber(item.orderedQty,0)-toNumber(item.receivedQty,0)),0),
-            totalScans:(AppState.workspace?.receivingHistory||[]).filter(tx=>{
+            totalScans:getOperationalReceivingActivity().filter(tx=>{
                 const localDevice=
                     typeof ensureDeviceId==="function"
                         ? ensureDeviceId()
@@ -2027,8 +2070,12 @@ function refreshDashboard(){
             : stats.remainingItems
     );
     setElementText(UI.elements.statOver,scoped.overReceivedItems);
-    setElementText(UI.elements.statManual,getKpiPanelItems("manual").length);
-    setElementText(UI.elements.statScans,scoped.totalScans);
+    // Both counters exclude archived history. Until the first archive read
+    // settles they show a neutral placeholder, never a count that changes.
+    const archiveScope=(typeof AuthState!=="undefined"?AuthState.context?.pharmacy_id:null)||"local";
+    const archiveSettled=AppState.archive?.settledFor===archiveScope;
+    setElementText(UI.elements.statManual,archiveSettled?getKpiPanelItems("manual").length:"…");
+    setElementText(UI.elements.statScans,archiveSettled?scoped.totalScans:"…");
 
     refreshProgress();
 }
@@ -2038,6 +2085,7 @@ function refreshDashboard(){
 ===================================================== */
 
 function refreshProgress(){
+    if(typeof PharmFlowRenderGate!=="undefined"&&PharmFlowRenderGate.defer())return;
     if(renderReceivingHydrationPlaceholder())return;
 
     const selectedMetrics=
@@ -2362,6 +2410,7 @@ function matchesReceivingSearch(item,query){
 }
 
 function refreshReceivingTable(){
+    if(typeof PharmFlowRenderGate!=="undefined"&&PharmFlowRenderGate.defer())return;
     const tbody=UI.elements.receivingTableBody;if(!tbody)return;refreshReceivingCategoryFilter();tbody.innerHTML="";
     const issues=UI.receivingFilters.issues instanceof Set?UI.receivingFilters.issues:new Set(["not_received","partial","received_any","over","manual"]);
     const searchFilter=normalizeReceivingSearchText(UI.receivingFilters.search||"");
@@ -3720,6 +3769,8 @@ function refreshSessionUI(){
 ===================================================== */
 
 function refreshArchiveUI(){
+
+    if(typeof PharmFlowRenderGate!=="undefined"&&PharmFlowRenderGate.defer()) return;
 
     const orders =
         AppState.archive.orders
