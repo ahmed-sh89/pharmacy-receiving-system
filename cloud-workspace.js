@@ -3088,6 +3088,15 @@ function initializePharmFlowCloudWorkspace(){
         ensureCloudAccountContextIsolation();
         PharmFlowCloudWorkspace.startupAuthorityReady=false;
         ensureStartupCloudAuthority();
+        // The finalized archive decides which orderless receipts are history
+        // for the dashboard counters. Start it with the receiving authority
+        // (after permissions) so it never adds a round trip to startup.
+        Promise.resolve(window.PharmFlowPermissions?.whenReady?.()).then(()=>{
+            if((!window.PharmFlowPermissions || window.PharmFlowPermissions.allowed("RECEIVING")) &&
+               typeof restoreHistoricalArchive==="function"){
+                return restoreHistoricalArchive({ifNotLoaded:true});
+            }
+        }).catch(()=>{});
     });
 
     /* B10 Clean20 — Idle polling consolidation (building on Clean16).

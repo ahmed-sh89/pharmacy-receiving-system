@@ -1,3 +1,15 @@
+## Startup, counters, Order Cycle Identity — Staging — 9 December 2026
+
+| Check | Result |
+|---|---|
+| `tests/receiving-order-cycle-database.test.cjs` (PGlite, all three V4 migrations): re-upload same number → new cycle, zero rows inherited, old receipt stored unchanged and tied to old cycle; kept order keeps its cycle; orderless/Unassigned unaffected; backfill from stale `received` registry; pharmacy isolation + denial; RLS/grants/V4 contract | PASS 6/6 |
+| Focused + regression subset (72 files: receiving, startup, permissions, archive, reports, orders, release, hydration, session, security, auth) | 525 pass; 19 fail — the same 19 tests fail on the unchanged baseline (environment); no new failure. Release-isolation pins updated for this change set |
+| Browser bench (Playwright Chromium, mocked Supabase 250 ms RTT, 4 orders / 199 items / 5 archives), median of 5 refreshes | 4 orders, no throttle: 1.38 s → 1.32 s; 4 orders, 6x CPU throttle (slow PC): 2.62 s → 2.16 s (no orders, same throttle: 2.05 s); long tasks after ready ~10 → 0 |
+| Duplicate requests per refresh (bench) | finalized_archives 5 → 1, list_pharmflow_orders 6 → 1, master_cache_meta 3 → 1, permissions 1, V4 1 |
+| Startup renders per refresh (bench) | refreshReceivingTable 11 → 3, refreshEntireUI effective renders 5 → 1 |
+
+The archive read now starts with the receiving authority, so counters are final at first paint without an extra round trip. Owner measurement on the real Preview is the acceptance test.
+
 ## Delta V4 single-snapshot migration — Staging — 9 December 2026
 
 | Check | Result |

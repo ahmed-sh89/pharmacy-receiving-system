@@ -7,6 +7,13 @@
 5. Compatibility cloud snapshot writes require a changed workspace signature.
 6. Immediate transaction writes and Active Order structural writes remain unchanged.
 
+## 2026-12-09 — Order Cycle Identity, counters and startup (owner approved «موافق staging»)
+
+1. **Order Cycle Identity (approved business rule):** an order that leaves the Active Order Manifest and is uploaded again with the same number is a new, independent cycle. It starts from zero and never inherits earlier-cycle receipts. Earlier receipts are never deleted; they stay in the ledger tied to their cycle (`order_cycle_id`, or server time against the cycle window).
+2. The server owns cycle boundaries (manifest trigger, server clock); the browser is never a competing source of truth.
+3. Extra Items and Receiving Activity are operational counters: archived orderless receipts and earlier-cycle receipts are excluded; history stays in History/Archive/Reports. Neither shows a value before the archive for the current pharmacy is loaded.
+4. Startup renders once after authority; passive refreshers never repeat reads already loaded for the pharmacy.
+
 ## 2026-12-08 — Receiving Delta V4 (owner approved «موافق staging»)
 
 1. Startup loads only current-workspace ledger rows: orders in the Active Order Manifest (computed server-side, normalized like `normalizeOrderNumber`) plus every orderless/Unassigned row with no time limit. Closed-order history stays in the table and in Archive/History screens.

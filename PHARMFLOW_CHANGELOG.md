@@ -1,3 +1,7 @@
+## 9 December 2026 — Startup render/request de-duplication, archive-consistent counters, Order Cycle Identity (Staging only)
+
+Startup renders once and sends each read once; Extra Items and Receiving Activity use the same archive rule and never show a count that changes after load; a re-uploaded order number is a new cycle that starts from zero (new forward migration `20261209005500_receiving_order_cycle_identity.sql`, pending application on Staging). Production untouched.
+
 ## 9 December 2026 — Delta V4 single-snapshot migration (Staging only)
 
 Forward migration `20261209001447_receiving_workspace_delta_v4_single_snapshot.sql` applied to Staging: manifest and workspace generation are read in one statement. No contract, permission or data change. Production untouched.

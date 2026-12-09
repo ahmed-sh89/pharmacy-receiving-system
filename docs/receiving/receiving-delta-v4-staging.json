@@ -1,14 +1,22 @@
 {
   "production_base": "4ac7fb58c0ffc5f0613cf21ec749dc1407f7077a",
-  "scope": "Receiving Delta V4 fast startup plus parallel startup requests, Staging only (8-9 December 2026). vite.config.js is the Staging preview allowance and must be excluded from any Production PR.",
+  "scope": "Receiving Delta V4 fast startup, parallel startup requests, startup render/request de-duplication, archive-consistent counters and Order Cycle Identity, Staging only (8-9 December 2026). vite.config.js is the Staging preview allowance and must be excluded from any Production PR.",
   "changes": {
-    "PHARMFLOW_CHANGELOG.md": "2c69c2c321b75bf027770e77c7d46ece9c436d13",
-    "PHARMFLOW_CURRENT_CHECKPOINT.md": "0ca680776c9627f32ddb2dabfc088efb7790d2a2",
-    "cloud-workspace.js": "e517ef1c773d46521a02e9cbc0f1783b86f85711",
-    "index.html": "78705a0231b90e5b7de84e3f644ba3ca3e5448a6",
-    "js/app.js": "1fe6f852e0111e515bce21b8607d85cfc4fb7e73",
+    "PHARMFLOW_CHANGELOG.md": "a987748b670468c97f90dee52dc83620bfafcea4",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "16d0fe936f2bef9e2e8ea3e2f944d251059b64f2",
+    "cloud-workspace.js": "9f9b0cb418e0c151d18b6c16f5537a1eec571ee1",
+    "index.html": "479a02c7e4543bb5c309a5b8b9ff2d53b801e9bb",
+    "js/app.js": "db186f76f15703ba53f42ba56f4e950ea97a4671",
     "js/auth.js": "0977bc4dada2ceb0cddf921d09388d4d7405985e",
-    "js/permissions.js": "e6e5b303654616bc0a4ee838922b955c72f687d6",
+    "js/master-gtin.js": "1bd7dfd680e265fb1041a1e57de55542373eb198",
+    "js/orders.js": "398830e632a3803b8ecd9b454e643a52ce4388b4",
+    "js/permissions.js": "8a579312759a270bbabca4cb3c7dc574eb61aa11",
+    "js/receiving-recovery.js": "eca12d7157bbea1e69d20ab7fe9860e6ad25adeb",
+    "js/reports.js": "f5f34a3de031be4f186c5826c444962877044431",
+    "js/session.js": "61db7dcb8e14beb40e3203af7527ed5d5a0942f4",
+    "tests/receiving-duplicate-line-allocation.test.cjs": "e470e349c662947ebc9d73f2e5ae59b812beb8d6",
+    "tests/receiving-final-projection.test.cjs": "a50b6a900dd80db402467922d3f3725c66a42b0f",
+    "ui.js": "de23c8833fdf34ca2306782c8e382bb0b2fbe450",
     "vite.config.js": "01e6c4702e3c923508778d7cfee18d141c282d35"
   }
 }
