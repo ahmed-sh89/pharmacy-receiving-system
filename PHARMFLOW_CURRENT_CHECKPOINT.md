@@ -1,5 +1,20 @@
 # PharmFlow current checkpoint — 9 December 2026
 
+## Final Production audit and closure — Order Cycle Identity and Page Load Performance — DONE — 9 December 2026
+
+- **Production:** `main` = `aee60f1` (PR #87), GitHub Pages `/version.json` = `aee60f1`. Includes PR #86 (`7d322d0`: Order Cycle Identity, Reset Receipt Archive, startup performance) and the browser fix PR #87.
+- **Order Cycle Identity: USER VERIFIED — DONE.** Owner manual PASS on Production after `aee60f1`. Read-only audit, Test 002, TO-000446603 (server data):
+  - Owner test after the fix: cycle `11910546…` (UPLOAD 17:59:04 UTC) received 3 Triplex scans stamped with that cycle and ended `CLOSED` at 17:59:32 (X / Close Order). Re-upload opened a distinct cycle `c2ddd478…` at 17:59:51, still open, with 0 receipts.
+  - The 3 earlier rows stay in the ledger with their original cycle; none is stamped with the new cycle.
+  - Earlier report test: cycle `663203a3…` (3 Triplex, `CLOSED`) and cycle `4f2d1cf9…` (0 receipts, `RESET` 16:30:42). Those 3 rows are preserved in the Reset Receipt Archive with cycle `663203a3…` (`STAMPED`, all original fields).
+  - Only one Reset marker exists in Production (Test 002, generation 43, 16:30:42); no Reset or deletion after it. Ledger total 13,500 rows (13,497 before the owner's tests + 3).
+  - Known, unchanged: the registry row of TO-000446603 still says `received` from 23 Aug 2026 (pre-existing follow-up: a re-uploaded received order keeps its registry status).
+  - Offline queue safety stays in force: queued scans are sent only into their own cycle, deferred while unverified, held for review (kept on the device, never discarded) when the cycle ended. No review screen for held scans yet.
+- **Page Load Performance: USER VERIFIED — DONE** (owner accepted Production performance). No further performance work unless the owner reports a new issue or asks for it. Keep the accepted implementation and its tests.
+- **Staging (Vercel `pharmflow-test`):** latest READY Staging build is `5fc4eac` (branch `claude/project-thread-vu9x5j`, PR #85 open and superseded; Staging Supabase `tovkcakucyagvbzvlnks`). It does not contain the PR #87 browser fix, and it carries the Staging-only `vite.config.js` allowance. `pharmflow-test.vercel.app` has no live deployment ("removed"). Staging database already has the Delta V4 and Order Cycle migrations (same 11 function bodies as Production); general schema drift remains (Code Map section 4).
+- **Alignment (not done, needs approval):** create a Staging branch from `aee60f1` with only its `vite.config.js` Staging entry, build it on Vercel Preview, and close PR #85 as superseded. No database step is needed for `aee60f1`.
+- **Next task starts from:** `main` `aee60f1edc02e53a78637c5eba5eca788c2ee177` (re-verify `main` HEAD first).
+
 ## Order Cycle Identity browser fix (X / Close Order → re-upload) — Production release — READY FOR TEST — 9 December 2026
 
 - **Owner report:** pharmacy Test 002, order TO-000446603: 3 Triplex units scanned, X / Close Order, same file uploaded again → the 3 units showed again. Read-only diagnosis: the server was correct (cycle 1 `CLOSED`, cycle 2 opened at upload with 0 receipts, the 3 rows stamped cycle 1; later Reset archived them with cycle 1).

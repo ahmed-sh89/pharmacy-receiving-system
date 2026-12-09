@@ -182,7 +182,7 @@ test('Receiving Delta V4 Staging change set matches its reviewed files',()=>{
 
 test('Order Cycle Identity browser fix matches its reviewed files',()=>{
  assert.deepEqual(Object.keys(orderCycleClientFix.changes).sort(),[
-  'PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md','PHARMFLOW_TEST_MATRIX.md','cloud-workspace.js','index.html','js/excel.js','js/receiving-release.js','js/state.js','ui.js'
+  'CLAUDE.md','PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md','PHARMFLOW_DECISION_REGISTER.md','PHARMFLOW_TEST_MATRIX.md','cloud-workspace.js','index.html','js/excel.js','js/receiving-release.js','js/state.js','ui.js'
  ]);
  git('merge-base','--is-ancestor',orderCycleClientFix.production_base,'HEAD');
  for(const [file, expected] of Object.entries(orderCycleClientFix.changes))assert.equal(blobHash(fs.readFileSync(file)),expected,file);

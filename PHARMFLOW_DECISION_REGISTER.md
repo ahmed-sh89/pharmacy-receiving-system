@@ -7,6 +7,15 @@
 5. Compatibility cloud snapshot writes require a changed workspace signature.
 6. Immediate transaction writes and Active Order structural writes remain unchanged.
 
+
+## 2026-12-09 — Permanent development baseline (owner rule)
+
+1. Production `main` is the authoritative starting point for every new task: read and verify the live `main` HEAD (and the Pages `/version.json`) first, then create a dedicated branch from that exact commit.
+2. Implement only the approved scope. Test in the separate Staging environment (its own Supabase, data, credentials and Vercel Preview configuration) unless the owner explicitly approves direct Production.
+3. Release only through a protected-branch PR with the required checks and approval; never push to `main`. Record the resulting Production commit and deployed version.
+4. Never start from an outdated feature branch, stale Staging branch, old checkpoint SHA or unverified local copy. Production and Staging data are never copied or mixed.
+5. When no feature is under development, Staging runs the same approved application code as Production plus only its Staging configuration.
+
 ## 2026-12-09 — Order Cycle Identity, counters and startup (owner approved «موافق staging»)
 
 1. **Order Cycle Identity (approved business rule):** an order that leaves the Active Order Manifest and is uploaded again with the same number is a new, independent cycle. It starts from zero and never inherits earlier-cycle receipts. Earlier receipts are never deleted; they stay in the ledger tied to their cycle (`order_cycle_id`, or server time against the cycle window).

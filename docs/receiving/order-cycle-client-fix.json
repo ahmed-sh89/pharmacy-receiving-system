@@ -1,10 +1,12 @@
 {
   "production_base": "7d322d0d688cc03686b137f89b53ac9c741453a9",
-  "scope": "Order Cycle Identity browser fix (X / Close Order then re-upload), direct Production, 9 December 2026. Client only, no database change.",
+  "scope": "Order Cycle Identity browser fix (X / Close Order then re-upload), direct Production, 9 December 2026. Client only, no database change. Closure documentation (owner USER VERIFIED, permanent baseline rule) added 9 December 2026.",
   "changes": {
-    "PHARMFLOW_CHANGELOG.md": "55cf005ec3b8e12b233c62092c7541932de520bd",
-    "PHARMFLOW_CURRENT_CHECKPOINT.md": "6ac15236d9b81916f65cc6a45e02ebacf4daea70",
-    "PHARMFLOW_TEST_MATRIX.md": "ac365443ca2d92eb3ebe9945d251d9cf1050cd4e",
+    "CLAUDE.md": "b62e35be8ba3ec272caf5b53e39dc7c31129f60c",
+    "PHARMFLOW_CHANGELOG.md": "26bdad8c211957422db2e48f50b5a9ecb994d760",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "951dcba409b749a4ca6551ebf1f6a5681e020c1f",
+    "PHARMFLOW_DECISION_REGISTER.md": "2e0d87c52760646f39e0bdbf81b496769aea796a",
+    "PHARMFLOW_TEST_MATRIX.md": "fe0fedfedd3915d1ab2d71cc1a974cb020ddca01",
     "cloud-workspace.js": "02c938fc7660827ff104827f3108b54b8c97ad30",
     "index.html": "adfd5ded0e58be23f940bfad4e720b9a1e309351",
     "js/excel.js": "bb8c0672ad192f70f9507fcc1dc045c4c84d5e1e",
