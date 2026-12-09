@@ -11,7 +11,7 @@ const path = require("node:path");
 const MIGRATIONS = [
     "20261209000000_receiving_workspace_delta_v4.sql",
     "20261209001447_receiving_workspace_delta_v4_single_snapshot.sql",
-    "20261209020000_receiving_order_cycle_identity.sql"
+    "20261209030102_receiving_order_cycle_identity.sql"
 ].map(name => path.join(__dirname, "../supabase/migrations", name));
 const RELEASE = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261025115032_authorization_permissions_release_20261025.sql"), "utf8");
 const HISTORICAL_DELETE = (() => {
@@ -390,7 +390,7 @@ test("the cycle table is closed to client roles and the V4 contract is preserved
 
 test("manual Staging script: one transaction, refuses a second run, records version/name/statements like the CLI", async () => {
     const { PGlite } = await import("@electric-sql/pglite");
-    const manual = fs.readFileSync(path.join(__dirname, "../proposals/staging/20261209020000_receiving_order_cycle_identity_STAGING_MANUAL.sql"), "utf8");
+    const manual = fs.readFileSync(path.join(__dirname, "../proposals/staging/20261209030102_receiving_order_cycle_identity_STAGING_MANUAL.sql"), "utf8");
     const body = fs.readFileSync(MIGRATIONS[2], "utf8");
     assert.ok(manual.includes(body.trimEnd()), "migration body is byte-identical to the repository file");
     assert.match(manual, /^BEGIN;$/m);
@@ -417,7 +417,7 @@ test("manual Staging script: one transaction, refuses a second run, records vers
         await fresh.exec(manual);
         const { rows } = await fresh.query("SELECT version, name, statements FROM supabase_migrations.schema_migrations");
         assert.equal(rows.length, 1);
-        assert.equal(rows[0].version, "20261209020000");
+        assert.equal(rows[0].version, "20261209030102");
         assert.equal(rows[0].name, "receiving_order_cycle_identity");
         assert.deepEqual(rows[0].statements, [body]);
         await assert.rejects(fresh.exec(manual), /already applied/);
@@ -429,7 +429,7 @@ test("manual Staging script: one transaction, refuses a second run, records vers
 
 test("manual Staging script rolls back completely when any statement fails", async () => {
     const { PGlite } = await import("@electric-sql/pglite");
-    const manual = fs.readFileSync(path.join(__dirname, "../proposals/staging/20261209020000_receiving_order_cycle_identity_STAGING_MANUAL.sql"), "utf8");
+    const manual = fs.readFileSync(path.join(__dirname, "../proposals/staging/20261209030102_receiving_order_cycle_identity_STAGING_MANUAL.sql"), "utf8");
     const db = new PGlite();
     try {
         // Missing ledger table: the body fails part-way.

@@ -14,7 +14,7 @@ const RELEASE = fs.readFileSync(path.join(DIR, "20261025115032_authorization_per
 const MIGRATIONS = [
     "20261209000000_receiving_workspace_delta_v4.sql",
     "20261209001447_receiving_workspace_delta_v4_single_snapshot.sql",
-    "20261209020000_receiving_order_cycle_identity.sql"
+    "20261209030102_receiving_order_cycle_identity.sql"
 ].map(name => fs.readFileSync(path.join(DIR, name), "utf8"));
 const PH = "00000000-0000-4000-8000-000000000084";
 const P2 = "00000000-0000-4000-8000-000000000077";
@@ -281,7 +281,7 @@ test("migration stops (nothing applied) if the deployed historical-delete functi
     try {
         await fresh.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
             CREATE FUNCTION public.delete_all_pharmflow_historical_data_v2(p_pharmacy_id uuid, p_confirmation text) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;`);
-        const manual = fs.readFileSync(path.join(__dirname, "../proposals/staging/20261209020000_receiving_order_cycle_identity_STAGING_MANUAL.sql"), "utf8");
+        const manual = fs.readFileSync(path.join(__dirname, "../proposals/staging/20261209030102_receiving_order_cycle_identity_STAGING_MANUAL.sql"), "utf8");
         const guard = MIGRATIONS[2].slice(MIGRATIONS[2].indexOf("-- 8. Delete All Historical Data"));
         const doBlock = guard.slice(guard.indexOf("DO $$"), guard.indexOf("$$;", guard.indexOf("DO $$")) + 3);
         await assert.rejects(fresh.exec(doBlock), /differs from the repository version/);

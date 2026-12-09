@@ -1,14 +1,14 @@
 -- PharmFlow STAGING ONLY: Supabase project tovkcakucyagvbzvlnks.
 -- NEVER run on Production (zznoshzcyxmtwfbznjyr).
--- Repository file: supabase/migrations/20261209020000_receiving_order_cycle_identity.sql
+-- Repository file: supabase/migrations/20261209030102_receiving_order_cycle_identity.sql
 -- One transaction: any error rolls back everything, including the history row.
 BEGIN;
 
 DO $guard$
 BEGIN
-    IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261209020000')
+    IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261209030102')
        OR to_regclass('public.pharmflow_order_cycles_v1') IS NOT NULL THEN
-        RAISE EXCEPTION 'Migration 20261209020000 is already applied; nothing was changed';
+        RAISE EXCEPTION 'Migration 20261209030102 is already applied; nothing was changed';
     END IF;
 END;
 $guard$;
@@ -945,7 +945,7 @@ COMMENT ON FUNCTION public.list_pharmflow_workspace_transactions_delta_v4(uuid,t
 
 -- Record it the same way the Supabase CLI does (version, name, statements).
 INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
-VALUES ('20261209020000', 'receiving_order_cycle_identity', ARRAY[$pfmig_20261209020000$-- PharmFlow Order Cycle Identity (approved business rule, 9 Dec 2026).
+VALUES ('20261209030102', 'receiving_order_cycle_identity', ARRAY[$pfmig_20261209030102$-- PharmFlow Order Cycle Identity (approved business rule, 9 Dec 2026).
 -- Supersedes the unapplied draft 20261209005500 (never applied anywhere).
 --
 -- Rule: when an order leaves the Active Order Manifest (Finalize, Close,
@@ -1872,6 +1872,6 @@ GRANT EXECUTE ON FUNCTION public.list_pharmflow_workspace_transactions_delta_v4(
 
 COMMENT ON FUNCTION public.list_pharmflow_workspace_transactions_delta_v4(uuid,timestamptz,text,integer,timestamptz) IS
     'Read-only current-workspace receiving ledger delta: receipts of the current cycle of each active manifest order plus orderless rows, with a late-commit-safe resume cursor and the open order-cycle map. V3 remains unchanged.';
-$pfmig_20261209020000$]);
+$pfmig_20261209030102$]);
 
 COMMIT;
