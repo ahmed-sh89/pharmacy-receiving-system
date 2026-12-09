@@ -1,3 +1,7 @@
+## 9 December 2026 — Staging application tests and faster startup permissions (Staging only)
+
+Order cycle, Reset archive and archive clearing verified in the real app on a dedicated Staging test pharmacy; Item Movement unaffected. Startup sends the permission read together with the account context read (one round trip fewer): ready 4.0 s → 1.6 s against `main` on the same data. Production untouched.
+
 ## 9 December 2026 — Startup render/request de-duplication, archive-consistent counters, Order Cycle Identity (Staging only)
 
 - Order Cycle Identity corrected after owner review: new migration `20261209030102_receiving_order_cycle_identity.sql` (applied on Staging by the owner; file renamed from `20261209020000` to the recorded version) (replaces unapplied draft `20261209005500`): new-cycle-on-entry manifest trigger with end reasons, server-only receipt stamping, deferred current-cycle balance guard, fail-closed backfill with review RPC `list_pharmflow_order_cycle_review_v1` (added to `rpcRules`), LEGACY attribution of earlier receipts. Manual Staging script with migration-history row in `proposals/staging/`. Not applied.
