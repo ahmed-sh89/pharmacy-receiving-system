@@ -257,83 +257,57 @@ BEGIN
 END;
 $$;
 
--- 5. Backfill (server records only; fail closed) ------------------------------
--- For each order already in an Active Order Manifest the cycle boundary is the
--- import time the manifest recorded for its file (importedAt), accepted only
--- when server records agree with it:
---   * it is not later than the server time the manifest was saved, and
---   * it is later than the completion (received_at) of an earlier finalized
---     cycle of the same number, when the registry records one.
--- Otherwise the boundary cannot be proven: the order starts a cycle now, with
--- zero earlier receipts, and is flagged for review (BACKFILL_UNRESOLVED). It
--- never falls back to "all historical receipts are current".
--- A resolved order is also flagged when receipts exist before its boundary
--- that no finalized earlier cycle explains; they stay excluded (fail closed).
+-- 5. Backfill (strict fail-closed; server evidence only) ----------------------
+-- The server never recorded when an order already in the Active Order
+-- Manifest entered it: the file importedAt is written by the browser clock
+-- (js/excel.js, nowISO) and stored as sent, and the manifest updated_at is
+-- the time of ANY later save. Neither proves a cycle start, so neither is
+-- used. Every order already active therefore opens its cycle NOW (server
+-- time of this migration):
+--   * no earlier order-bound receipts: nothing changes for it;
+--   * earlier receipts: they are NOT counted in the current cycle. They stay
+--     in the ledger unchanged, are attributed to a closed LEGACY cycle, and
+--     the order is listed for review (list_pharmflow_order_cycle_review_v1),
+--     except receipts the server proves older than a recorded completion
+--     (registry received_at of a received/finalized/closed order), which are
+--     known earlier-cycle rows and need no review.
+-- From this migration on, every cycle start is server time (section 2).
 CREATE TEMP TABLE pharmflow_cycle_backfill_v1 AS
-WITH files AS (
-    SELECT m.pharmacy_id, m.updated_at AS saved_at, f.value AS file,
-           upper(regexp_replace(coalesce(nullif(f.value->>'documentId', ''), f.value->>'orderNumber', ''), '\s+', '', 'g')) AS o
+SELECT p.pharmacy_id, p.o, now() AS boundary,
+       (SELECT r.received_at FROM public.pharmflow_orders r
+         WHERE r.pharmacy_id = p.pharmacy_id
+           AND upper(regexp_replace(r.order_number, '\s+', '', 'g')) = p.o
+           AND lower(btrim(coalesce(r.status, ''))) IN ('received', 'finalized', 'closed')
+           AND r.received_at IS NOT NULL
+         ORDER BY r.received_at DESC LIMIT 1) AS prior_end
+  FROM (
+    SELECT DISTINCT m.pharmacy_id, x.o
       FROM public.pharmflow_active_order_manifest_v1 m
-     CROSS JOIN LATERAL jsonb_array_elements(
-         CASE WHEN jsonb_typeof(m.manifest->'orderFiles') = 'array' THEN m.manifest->'orderFiles' ELSE '[]'::jsonb END) f
-), per_order AS (
-    SELECT pharmacy_id, o, max(saved_at) AS saved_at, count(*) AS files,
-           max(CASE WHEN file->>'importedAt' ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}(:?\d{2})?)$'
-                    THEN (file->>'importedAt')::timestamptz END) AS imported_at
-      FROM files
-     WHERE o <> ''
-     GROUP BY pharmacy_id, o
-), evidence AS (
-    SELECT p.*,
-           (SELECT r.received_at FROM public.pharmflow_orders r
-             WHERE r.pharmacy_id = p.pharmacy_id
-               AND upper(regexp_replace(r.order_number, '\s+', '', 'g')) = p.o
-               AND lower(btrim(coalesce(r.status, ''))) IN ('received', 'finalized', 'closed')
-               AND r.received_at IS NOT NULL
-             ORDER BY r.received_at DESC LIMIT 1) AS prior_end
-      FROM per_order p
-), decided AS (
-    SELECT e.*,
-           CASE
-               WHEN e.files > 1 THEN 'DUPLICATE_ACTIVE_FILE'
-               WHEN e.imported_at IS NULL THEN 'NO_IMPORT_TIME'
-               WHEN e.imported_at > e.saved_at THEN 'IMPORT_TIME_AFTER_SERVER_SAVE'
-               WHEN e.prior_end IS NOT NULL AND e.imported_at <= e.prior_end THEN 'IMPORT_TIME_BEFORE_PREVIOUS_COMPLETION'
-           END AS unresolved_reason
-      FROM evidence e
-)
-SELECT d.pharmacy_id, d.o, d.prior_end,
-       CASE WHEN d.unresolved_reason IS NULL THEN d.imported_at ELSE now() END AS boundary,
-       d.unresolved_reason
-  FROM decided d;
+     CROSS JOIN LATERAL unnest(public.pharmflow_manifest_order_numbers_v1(m.manifest)) AS x(o)
+  ) p;
 
 INSERT INTO public.pharmflow_order_cycles_v1
     (pharmacy_id, order_number, started_at, start_source, review_required, review_reason)
 SELECT b.pharmacy_id, b.o, b.boundary,
-       CASE WHEN b.unresolved_reason IS NULL THEN 'BACKFILL' ELSE 'BACKFILL_UNRESOLVED' END,
-       b.unresolved_reason IS NOT NULL OR EXISTS (
-           SELECT 1 FROM public.pharmflow_receiving_transactions_v1 t
-            WHERE t.pharmacy_id = b.pharmacy_id
-              AND coalesce(btrim(t.order_number), '') <> ''
-              AND upper(regexp_replace(t.order_number, '\s+', '', 'g')) = b.o
-              AND t.created_at < b.boundary
-              AND (b.prior_end IS NULL OR t.created_at > b.prior_end)),
-       coalesce(b.unresolved_reason,
-           CASE WHEN EXISTS (
-               SELECT 1 FROM public.pharmflow_receiving_transactions_v1 t
-                WHERE t.pharmacy_id = b.pharmacy_id
-                  AND coalesce(btrim(t.order_number), '') <> ''
-                  AND upper(regexp_replace(t.order_number, '\s+', '', 'g')) = b.o
-                  AND t.created_at < b.boundary
-                  AND (b.prior_end IS NULL OR t.created_at > b.prior_end))
-                THEN 'UNVERIFIED_EARLIER_RECEIPTS' END)
+       CASE WHEN u.unproven THEN 'BACKFILL_UNRESOLVED' ELSE 'BACKFILL' END,
+       u.unproven,
+       CASE WHEN u.unproven THEN 'UNPROVEN_EARLIER_RECEIPTS' END
   FROM pharmflow_cycle_backfill_v1 b
+ CROSS JOIN LATERAL (
+     SELECT EXISTS (
+         SELECT 1 FROM public.pharmflow_receiving_transactions_v1 t
+          WHERE t.pharmacy_id = b.pharmacy_id
+            AND coalesce(btrim(t.order_number), '') <> ''
+            AND upper(regexp_replace(t.order_number, '\s+', '', 'g')) = b.o
+            AND t.created_at < b.boundary
+            AND (b.prior_end IS NULL OR t.created_at > b.prior_end)) AS unproven
+ ) u
 ON CONFLICT DO NOTHING;
 
 -- Earlier receipts are attributed, not modified: one closed LEGACY cycle per
--- order number covers every pre-existing order-bound receipt before the
--- current boundary (or before now for orders that are not active). Windows
--- are contiguous, so each NULL-stamped row belongs to exactly one cycle.
+-- order number covers every pre-existing order-bound receipt (window ends at
+-- this migration's server time). Earlier cycles of the same number are NOT
+-- separated from each other: the server never recorded their boundaries.
 INSERT INTO public.pharmflow_order_cycles_v1
     (pharmacy_id, order_number, started_at, ended_at, start_source, end_reason)
 SELECT x.pharmacy_id, x.o, x.first_at, x.window_end, 'LEGACY', 'LEGACY_BACKFILL'

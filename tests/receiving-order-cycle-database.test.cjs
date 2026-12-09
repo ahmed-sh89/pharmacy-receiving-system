@@ -283,61 +283,74 @@ test("correct/cancel/allocate cannot use an earlier cycle's balance: negative ro
     } finally { await db.close(); }
 });
 
-test("backfill: proven boundary from importedAt; old receipts excluded and attributed to a LEGACY cycle", async () => {
+test("backfill: an active order with earlier receipts starts at zero even if importedAt is old; receipts kept in LEGACY and listed for review", async () => {
+    // importedAt (browser clock) deliberately points to the past: it must be ignored.
     const seed = `
-        INSERT INTO pharmflow_active_order_manifest_v1 VALUES ('${PH}', '${manifestOf(["TO-000528294"], "2026-12-09T00:21:52.157Z")}'::jsonb, 4, '2026-12-09T00:23:02Z', 7);
+        INSERT INTO pharmflow_active_order_manifest_v1 VALUES ('${PH}', '${manifestOf(["TO-OPEN"], "2026-01-01T00:00:00Z")}'::jsonb, 4, '2026-12-09T00:23:02Z', 7);
+        INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, uploaded_at, received_at)
+            VALUES ('${PH}', 'TO-OPEN', 'uploaded', '2026-12-01T00:00:00Z', NULL);
+        INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload, created_at) VALUES
+            ('${PH}', 'unproven-1', 'TO-OPEN', 'X', 5, '{"k":1}', '2026-12-02T10:00:00Z'),
+            ('${PH}', 'unproven-2', 'TO-OPEN', 'X', 3, '{}', '2026-12-08T10:00:00Z');`;
+    const db = await database(seed);
+    try {
+        const page = await v4(db);
+        assert.deepEqual(page.rows, [], "no unproven receipt is counted as current");
+        const cycles = await cycleRows(db, "TO-OPEN");
+        assert.deepEqual(cycles.map(c => [c.start_source, c.open, c.review_required, c.review_reason]),
+            [["LEGACY", false, false, null], ["BACKFILL_UNRESOLVED", true, true, "UNPROVEN_EARLIER_RECEIPTS"]]);
+        const review = (await db.query(`SELECT public.list_pharmflow_order_cycle_review_v1($1) j`, [PH])).rows[0].j;
+        assert.deepEqual(review.map(r => [r.order_number, r.earlier_receipts, Number(r.earlier_quantity)]), [["TO-OPEN", 2, 8]]);
+        const { rows } = await db.query("SELECT transaction_id, quantity, payload, order_cycle_id FROM pharmflow_receiving_transactions_v1 ORDER BY 1");
+        assert.deepEqual(rows.map(r => [r.transaction_id, Number(r.quantity), r.payload, r.order_cycle_id]),
+            [["unproven-1", 5, { k: 1 }, null], ["unproven-2", 3, {}, null]], "LEGACY rows unchanged, nothing deleted");
+        // The balance guard cannot use them either.
+        await assert.rejects(db.exec(`BEGIN; INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload) VALUES ('${PH}','mv','TO-OPEN','X',-1,'{}'); COMMIT;`), /ORDER_CYCLE_BALANCE_EXCEEDED/);
+        await db.exec("ROLLBACK").catch(() => {});
+        // New receipts after the migration count normally.
+        await receipt(db, "fresh", "TO-OPEN", 1, "X");
+        assert.deepEqual((await v4(db)).rows.map(r => r.transaction_id), ["fresh"]);
+    } finally { await db.close(); }
+});
+
+test("backfill: receipts proven older than a recorded Finalize need no review; an active order without receipts is unaffected; non-active history goes to LEGACY", async () => {
+    const seed = `
+        INSERT INTO pharmflow_active_order_manifest_v1 VALUES ('${PH}', '${manifestOf(["TO-000528294", "TO-EMPTY"], "2099-01-01T00:00:00Z")}'::jsonb, 4, '2026-12-09T00:23:02Z', 7);
         INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, uploaded_at, received_at)
             VALUES ('${PH}', 'TO-000528294', 'received', '2026-12-06T01:36:11Z', '2026-12-06T01:37:09Z');
         INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload, created_at) VALUES
             ('${PH}', 'old-cycle', 'TO-000528294', '1012562', 61, '{}', '2026-12-06T01:36:32Z'),
-            ('${PH}', 'after-reupload', 'TO-000528294', '1012562', 4, '{}', '2026-12-09T00:30:00Z'),
             ('${PH}', 'closed-order', 'TO-GONE', 'X', 2, '{}', '2026-11-01T00:00:00Z');`;
     const db = await database(seed);
     try {
         const page = await v4(db);
-        assert.deepEqual(page.rows.map(r => r.transaction_id), ["after-reupload"]);
-        assert.equal(new Date(page.order_cycles["TO-000528294"].started_at).toISOString(), "2026-12-09T00:21:52.157Z");
-        const cycles = await cycleRows(db, "TO-000528294");
-        assert.deepEqual(cycles.map(c => [c.start_source, c.open, c.review_required]), [["LEGACY", false, false], ["BACKFILL", true, false]]);
-        const gone = await cycleRows(db, "TO-GONE");
-        assert.deepEqual(gone.map(c => [c.start_source, c.open]), [["LEGACY", false]]);
-        const { rows } = await db.query("SELECT count(*)::int n, count(order_cycle_id)::int stamped FROM pharmflow_receiving_transactions_v1");
-        assert.deepEqual([rows[0].n, rows[0].stamped], [3, 0], "no ledger row deleted or modified");
-        assert.deepEqual(await db.query(`SELECT public.list_pharmflow_order_cycle_review_v1($1) j`, [PH]).then(r => r.rows[0].j), []);
+        assert.deepEqual(page.rows, []);
+        assert.deepEqual((await cycleRows(db, "TO-000528294")).map(c => [c.start_source, c.open, c.review_required]),
+            [["LEGACY", false, false], ["BACKFILL", true, false]]);
+        assert.deepEqual((await cycleRows(db, "TO-EMPTY")).map(c => [c.start_source, c.open, c.review_required]),
+            [["BACKFILL", true, false]], "no receipts: no LEGACY, no review");
+        assert.deepEqual((await cycleRows(db, "TO-GONE")).map(c => [c.start_source, c.open]), [["LEGACY", false]]);
+        assert.deepEqual((await db.query(`SELECT public.list_pharmflow_order_cycle_review_v1($1) j`, [PH])).rows[0].j, []);
+        // Cycle starts are server time of the migration, never the (future) importedAt.
+        const { rows } = await db.query("SELECT bool_and(started_at <= now()) ok FROM pharmflow_order_cycles_v1 WHERE ended_at IS NULL");
+        assert.equal(rows[0].ok, true);
+        const { rows: n } = await db.query("SELECT count(*)::int n FROM pharmflow_receiving_transactions_v1");
+        assert.equal(n[0].n, 2);
     } finally { await db.close(); }
 });
 
-test("backfill fails closed: without proof the order starts at zero, keeps its history and is listed for review", async () => {
-    const seed = `
-        INSERT INTO pharmflow_active_order_manifest_v1 VALUES ('${PH}', '${JSON.stringify({ orderFiles: [
-            { id: "a", documentId: "TO-NOTIME" },
-            { id: "b", documentId: "TO-SKEW", importedAt: "2026-12-09T05:00:00Z" },
-            { id: "c", documentId: "TO-BEFORE", importedAt: "2026-12-05T00:00:00Z" },
-            { id: "d", documentId: "TO-GAP", importedAt: "2026-12-08T00:00:00Z" }] })}'::jsonb, 4, '2026-12-09T00:00:00Z', 7);
-        INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, uploaded_at, received_at) VALUES
-            ('${PH}', 'TO-BEFORE', 'received', '2026-12-04T00:00:00Z', '2026-12-06T00:00:00Z'),
-            ('${PH}', 'TO-GAP', 'uploaded', '2026-12-01T00:00:00Z', NULL);
-        INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload, created_at) VALUES
-            ('${PH}', 'nt', 'TO-NOTIME', 'X', 7, '{}', '2026-12-08T10:00:00Z'),
-            ('${PH}', 'sk', 'TO-SKEW', 'X', 1, '{}', '2026-12-08T10:00:00Z'),
-            ('${PH}', 'bf', 'TO-BEFORE', 'X', 2, '{}', '2026-12-05T10:00:00Z'),
-            ('${PH}', 'gp', 'TO-GAP', 'X', 3, '{}', '2026-12-02T10:00:00Z');`;
-    const db = await database(seed);
+test("orders uploaded after the migration start at server time and are unaffected by the backfill", async () => {
+    const db = await database();
     try {
+        const before = (await db.query("SELECT now() t")).rows[0].t;
+        await tick();
+        await db.query(`INSERT INTO pharmflow_active_order_manifest_v1 VALUES ($1,$2::jsonb,1,now(),7)`, [PH, manifestOf(["TO-NEW"], "2001-01-01T00:00:00Z")]);
+        await receipt(db, "n1", "TO-NEW", 4);
         const page = await v4(db);
-        assert.deepEqual(page.rows, [], "nothing historical is treated as current");
-        const review = (await db.query(`SELECT public.list_pharmflow_order_cycle_review_v1($1) j`, [PH])).rows[0].j;
-        assert.deepEqual(review.map(r => [r.order_number, r.start_source, r.review_reason, r.earlier_receipts, Number(r.earlier_quantity)]), [
-            ["TO-BEFORE", "BACKFILL_UNRESOLVED", "IMPORT_TIME_BEFORE_PREVIOUS_COMPLETION", 1, 2],
-            ["TO-GAP", "BACKFILL", "UNVERIFIED_EARLIER_RECEIPTS", 1, 3],
-            ["TO-NOTIME", "BACKFILL_UNRESOLVED", "NO_IMPORT_TIME", 1, 7],
-            ["TO-SKEW", "BACKFILL_UNRESOLVED", "IMPORT_TIME_AFTER_SERVER_SAVE", 1, 1]]);
-        const { rows } = await db.query("SELECT count(*)::int n FROM pharmflow_receiving_transactions_v1");
-        assert.equal(rows[0].n, 4, "history stays stored");
-        await assert.rejects(db.query(`SELECT public.list_pharmflow_order_cycle_review_v1($1)`, [OTHER]), /PHARMFLOW_PERMISSION_DENIED/);
-        // New receipts after the migration go to the new cycle and count.
-        await receipt(db, "fresh", "TO-NOTIME", 1, "X");
-        assert.deepEqual((await v4(db)).rows.map(r => r.transaction_id), ["fresh"]);
+        assert.deepEqual(page.rows.map(r => r.transaction_id), ["n1"]);
+        const [c] = await cycleRows(db, "TO-NEW");
+        assert.deepEqual([c.start_source, c.review_required], ["UPLOAD", false]);
+        assert.ok(new Date(page.order_cycles["TO-NEW"].started_at) >= new Date(before), "server time, not importedAt");
     } finally { await db.close(); }
 });
 
