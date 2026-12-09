@@ -1,3 +1,64 @@
+## Production release — 9 December 2026
+
+| Check | Result |
+|---|---|
+| HHP084 TO-000574613 / TO-000574437 before migration: received, ledger 872/3,299 and 469/687, no duplicates, no receipts after finalize, archive = ledger | PASS |
+| Production after migration: 11 function bodies = Staging (md5), 5 triggers enabled, RLS on / no client grants, 0 stamped receipts, ledger unchanged, advisors expected only | PASS |
+| Backfill: HHP084 orders LEGACY (no review); HHP107 TO-000440008 BACKFILL_UNRESOLVED + LEGACY, 43 units kept | As designed; HHP107 awaits owner review |
+| Owner operational verification on Production | PENDING |
+
+## Startup, counters, Order Cycle Identity — Staging — 9 December 2026
+
+| Check | Result |
+|---|---|
+| `tests/receiving-order-cycle-database.test.cjs` (PGlite, real migration files): re-upload → new cycle, zero inherited, old row unchanged; Finalize/Close/Reset end reasons and re-upload at zero; revise keeps cycle when file id changes; entry after a missed exit still opens a new cycle; client-forged cycle id replaced; correct/cancel/allocate-style negative rows cannot use earlier-cycle balance (rolls back); strict backfill: unproven earlier receipts excluded even with an old importedAt, LEGACY unchanged, review RPC, guard blocks their use; receipts older than Finalize need no review; active order without receipts unaffected; post-migration uploads start at server time; isolation; RLS/grants/V4 contract; manual script single transaction, refuses re-run, records version/name/statements, full rollback on failure | PASS 15/15 |
+| Staging live checks (read-only, 9 Dec 2026): 11 function bodies = repository (md5); 5 triggers enabled; new tables RLS on / no client grants; backfill counts 4/6/1; `pharmflow_orders` no client grants or policies; finalize/reset bodies = repository; advisors: no unexpected findings | PASS |
+| Application-level lifecycle, Reset archive and archive-clear tests on Staging | PASS (9 Dec, test pharmacy PFQA-CYCLE, real Chromium on the Preview) |
+| Item Movement after upload (immediate, Ordered Quantity, no receipt needed) | PASS (9 Dec, Staging app) |
+| Startup permission read in parallel (`tests/startup-permissions-early.test.cjs`) | PASS 9/9; related set 381/388, the 7 failures also fail on `main` |
+| Page load main vs branch, same data, 5 reloads | 4.00 → 1.61 s (no throttle); 7.21 → 5.67 s (300 ms + 4x CPU) |
+| `tests/receiving-reset-archive-database.test.cjs` (PGlite, real repository Reset v4 and historical-delete bodies): Reset clears ledger/V4 and archives every row once with all original fields + cycle; window attribution for legacy rows; ordinary/single-order/historical deletes and non-reset generation updates never archive; marker bound to the transaction (later transactions, second Reset); failed Reset leaves nothing; first-ever Reset; re-upload after Reset at zero and archive excluded from balances/V4; read RPC paging/filter/isolation/permission, RLS/grants; Delete All Historical Data clears and verifies; migration stops on deployed-body drift; RESET reason only with the transaction marker (reset_at=now() alone or another pharmacy's Reset → CLOSED); RPC returns full original_row; Delete All Historical Data across three pharmacies (target only, no re-archive, others byte-identical, repeat idempotent); Reset of an already received order records RESET while Finalize/Close keep FINALIZED/CLOSED; marker never set by normal init (generation 0, ON CONFLICT DO NOTHING), timestamp/reset_at-only/increment-only/+2 updates or non-Reset initial shapes; first and later Reset mark and archive | PASS 15/15 |
+| Focused + regression subset (72 files: receiving, startup, permissions, archive, reports, orders, release, hydration, session, security, auth) | 525 pass; 19 fail — the same 19 tests fail on the unchanged baseline (environment); no new failure. Release-isolation pins updated for this change set |
+| Browser bench (Playwright Chromium, mocked Supabase 250 ms RTT, 4 orders / 199 items / 5 archives), median of 5 refreshes | 4 orders, no throttle: 1.38 s → 1.32 s; 4 orders, 6x CPU throttle (slow PC): 2.62 s → 2.16 s (no orders, same throttle: 2.05 s); long tasks after ready ~10 → 0 |
+| Duplicate requests per refresh (bench) | finalized_archives 5 → 1, list_pharmflow_orders 6 → 1, master_cache_meta 3 → 1, permissions 1, V4 1 |
+| Startup renders per refresh (bench) | refreshReceivingTable 11 → 3, refreshEntireUI effective renders 5 → 1 |
+
+The archive read now starts with the receiving authority, so counters are final at first paint without an extra round trip. Owner measurement on the real Preview is the acceptance test.
+
+## Delta V4 single-snapshot migration — Staging — 9 December 2026
+
+| Check | Result |
+|---|---|
+| PGlite: both migrations applied in order; scope, tab/space normalization, closed orders excluded but stored, isolation, keyset pagination, safe_cursor, late commit, single-statement assertion | PASS 6/6 (test fix: the tab case used a literal backslash-t, now a real tab) |
+| Client, startup and receiving suites (delta-v4 client, startup-parallel, startup-hydration, hydration-lifecycle, simplification, unassigned, critical-repair, consolidation) | PASS 85/85 |
+| History, reports, archive, extra, handheld and sync suites | 220/224; the same 4 failures exist without this change |
+| Staging live: migration recorded, deployed body, ACL, V4 vs V3 (11 = 11, 0 missing, 0 extra), pages 4+4+3, isolation (own allowed; other pharmacy, expired token, unknown session denied 42501) | PASS (read-only, rolled back) |
+| Staging security advisors after migration | No new findings |
+
+## Startup parallelization — READY FOR TEST (Staging) — 9 December 2026
+
+| Check | Result |
+|---|---|
+| `tests/startup-parallel.test.cjs`: regular user, admin already in context, newly claimed admin (reload before continue), pending flows and password change stay serial, expired/failed session, bootstrap order, one-wave authority reads, failed generation/manifest never ready, account switch during the wave, permission gate unchanged | PASS 11/11 |
+| `tests/receiving-delta-v4-client.test.cjs` prefetch cases: matching page used once, manifest/generation change discards page, other scope/cursor/old/failed prefetch ignored, V3 fallback skips prefetch (plus two-device sync) | PASS 20/20 |
+| Existing startup/hydration/auth suites | No new failures versus `main` |
+| Real-browser timing with simulated latency (same synthetic order, 300 receipts) | 350 ms: 2.40 s → 1.34 s; 500 ms: 3.31 s → 1.83 s; received quantity identical (300) |
+| Owner test from Riyadh on https://pharmflow-test-git-claude-project-thread-vu9x5j-fhyh2xtskz-3504.vercel.app | PENDING |
+
+## Receiving Delta V4 — READY FOR TEST (Staging) — 8 December 2026
+
+| Check | Result |
+|---|---|
+| SQL contract in PGlite (`tests/receiving-delta-v4-database.test.cjs`): scope, normalization, closed orders excluded, pagination, safe_cursor, late commit, additive-only | PASS 5/5 |
+| Client reader (`tests/receiving-delta-v4-client.test.cjs`): 1,000-row pages, one rebuild, delta resume, late commit after 3 and 10 minutes behind more than one page, order activation and mid-pass scope change, lagging local manifest, V3 fallback (PGRST202, horizon), fail-closed errors, account switch, two-device convergence with activation and closure, V3/V4 quantity equivalence, allowlist and `?v=` | PASS 16/16 |
+| Existing startup/hydration suites (V3 fallback pinned) | PASS |
+| Full suite | Same failures as `main` before the change (all pre-existing, unrelated) plus none new after the release-manifest update |
+| Staging RPC: V4 vs V3 on the real Staging ledger (pharmacy 1111) | 11 = 11 orderless rows; 0 missing, 0 extra, 0 field differences; pages 4+4+3 = 11 distinct |
+| Staging isolation | own pharmacy allowed; other pharmacy, expired token, unknown session denied (42501); anon has no EXECUTE |
+| Performance (read-only EXPLAIN on Production data) | 112 ms first load, about 2 ms delta (V3 path: 27 requests, about 12 s) |
+| No database writes for testing | Confirmed: all Staging checks ran in rolled-back transactions; no ledger test rows |
+| Owner UI test on Preview https://pharmflow-test-git-claude-project-thread-vu9x5j-fhyh2xtskz-3504.vercel.app | PENDING |
+
 ## Staging functional sync — USER VERIFIED / DONE (tested scope) — 6 December 2026
 
 | Check | Result |

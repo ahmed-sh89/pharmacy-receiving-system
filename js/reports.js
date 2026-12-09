@@ -43,14 +43,15 @@ function initializeReports(){
     [400,1200,2500,5000].forEach(delay=>{
         setTimeout(async()=>{
             try{
+                // Late-source retries only: once the current pharmacy's cloud
+                // archive and registry are loaded these do no network work.
                 if(typeof restoreHistoricalArchive==="function" &&
-                   typeof AppState!=="undefined" && AppState.archive &&
-                   Array.isArray(AppState.archive.orders) && !AppState.archive.orders.length){
-                    await restoreHistoricalArchive();
+                   typeof AppState!=="undefined" && AppState.archive){
+                    await restoreHistoricalArchive({ifNotLoaded:true});
                 }
                 if(typeof refreshOrderLifecycleRegistry==="function" &&
                    typeof AuthState!=="undefined" && AuthState.context && AuthState.context.pharmacy_id){
-                    await refreshOrderLifecycleRegistry();
+                    await refreshOrderLifecycleRegistry({ifNotLoaded:true});
                 }
             }catch(error){
                 if(typeof Logger!=="undefined" && Logger.warn){
@@ -1351,6 +1352,16 @@ function getCurrentUnassignedReceivingLedger(ledger=(AppState?.workspace?.receiv
     return ledger.filter(tx=>!archivedRows.has(tx)&&!(tx.unassigned===true&&archived.has(tx.correctsTransactionId)));
 }
 
+// Operational ledger: archived orderless receipts removed, and order-bound
+// receipts limited to the current cycle of their order (a re-uploaded order
+// number starts from zero). Used by the dashboard counters and Extra Items.
+function getOperationalReceivingLedger(ledger=(AppState?.workspace?.receivingHistory||[])){
+    const current=getCurrentUnassignedReceivingLedger(ledger);
+    return typeof receivingTxInCurrentOrderCycle==="function"
+        ? current.filter(receivingTxInCurrentOrderCycle)
+        : current;
+}
+
 // Unassigned is a workspace scope, never an inferred Order association.
 function getUnassignedReceivingReportRows(options={}){
     // Order selection scopes associated rows only. Outstanding orderless
@@ -2366,6 +2377,6 @@ window.exportItemTransferPDF=exportItemTransferPDF;
 setTimeout(()=>{
     bindItemTransferReportUI();
     if(typeof refreshOrderLifecycleRegistry==="function"){
-        refreshOrderLifecycleRegistry().then(refreshItemTransferOrderOptions).catch(()=>{});
+        refreshOrderLifecycleRegistry({ifNotLoaded:true}).then(refreshItemTransferOrderOptions).catch(()=>{});
     }
 },700);
