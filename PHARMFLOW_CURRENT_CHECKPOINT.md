@@ -1,5 +1,17 @@
 # PharmFlow current checkpoint — 9 December 2026
 
+## Order Cycle Identity browser fix (X / Close Order → re-upload) — Production release — READY FOR TEST — 9 December 2026
+
+- **Owner report:** pharmacy Test 002, order TO-000446603: 3 Triplex units scanned, X / Close Order, same file uploaded again → the 3 units showed again. Read-only diagnosis: the server was correct (cycle 1 `CLOSED`, cycle 2 opened at upload with 0 receipts, the 3 rows stamped cycle 1; later Reset archived them with cycle 1).
+- **Root cause (browser, `cloud-workspace.js` + `js/state.js`):** the current-cycle filter counted every receipt when this PC did not know the order's cycle (fail open); `addReceivingTransaction` dropped `orderCycleId`/`syncCreatedAt`; the cycle map was read only at the next poll; Close kept the closed order's confirmed receipts in the browser copy.
+- **Fix (owner approved direct Production, no database change):**
+  - V4 filter fails closed: a confirmed receipt counts only with a verified current cycle (read for the same manifest revision, active orders and order file ids this PC shows; a re-upload has a new file id) and positive evidence (server cycle id, server save time inside the cycle, or the verified cycle recorded at scan time). V3 fallback unchanged.
+  - `addReceivingTransaction` keeps `orderCycleId`, `syncCreatedAt`, `scanCycleId`, `cycleHold`.
+  - New scans record `scanCycleId`. The cloud queue sends a receipt only into its own cycle: DEFER while the cycle is unverified, HOLD (kept in the device queue, never sent, never discarded, status "held for review") when the cycle ended or was replaced. Handheld durable scans keep the accepted cycle context; a changed cycle sets the scan to `held`.
+  - Upload and Close read V4 immediately. Close flushes pending receipts first, then removes the closed order's confirmed receipts from the browser copy only (server ledger untouched) and holds any still pending.
+  - The verified cycle map is cached per pharmacy (`pharmflow.orderCycles.v1.<pharmacy>`), so an offline reload of unchanged orders keeps its counts.
+- Status: READY FOR TEST. Owner verification on Production pending. Known limit: held receipts have no review screen yet (visible only as the sync status count).
+
 ## Production release: Order Cycle Identity, Reset Receipt Archive, startup performance — Production DB applied, app release via PR #86 — READY FOR TEST — 9 December 2026
 
 - **Owner approval:** Production release of the Staging-verified candidate `497b067` (owner PASS on Staging), excluding the Staging-only `vite.config.js`. Release branch `release/order-cycle-reset-archive-performance`, PR #86.

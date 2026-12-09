@@ -379,6 +379,12 @@ async function handleOrderFileSelection(event){
             }
 
             assertOrderImportScope(importScope);
+            /* Order Cycle Identity: read the new cycle from the server before
+               the upload is shown, so a re-uploaded order starts at zero. */
+            if(typeof refreshReceivingOrderCyclesNow==="function"){
+                await refreshReceivingOrderCyclesNow();
+                assertOrderImportScope(importScope);
+            }
             publishConfirmedOrderUpload();
 
             showToast(

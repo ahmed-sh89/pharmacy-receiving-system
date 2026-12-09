@@ -1,3 +1,11 @@
+## Order Cycle Identity browser fix — 9 December 2026
+
+| Check | Result |
+|---|---|
+| `tests/receiving-order-cycle-client.test.cjs`: scan → X → re-upload zero immediately/after sync; stale cycle map not trusted; two devices; reload + offline reload; server rows preserved; offline queue DEFER/HOLD, never sent into new cycle, not discarded; Close with pending receipts; Receive Order with another order active; V3 fallback unchanged; Handheld durable scan context; wiring and script versions | PASS 10/10 |
+| Regression set (79 files: receiving, startup, cloud, close order, handheld, hydration, release, session, orders, reset, archive, reports, permissions) | No new failure vs `main` 7d322d0 (same pre-existing failures) |
+| Owner verification on Production | PENDING |
+
 ## Production release — 9 December 2026
 
 | Check | Result |

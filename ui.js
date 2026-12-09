@@ -10282,6 +10282,10 @@ async function requestRemoveActiveOrderFile(fileId){
                 if(!pharmacyId || scope!==activeOrderAuthorityScope()){
                     throw new Error("The pharmacy session changed. Open Manage Orders again.");
                 }
+                // Send pending receipts first so they stay in this order's
+                // current cycle; any still pending are held after the close.
+                if(typeof flushCloudWorkspaceQueue==="function") await flushCloudWorkspaceQueue().catch(()=>false);
+                if(scope!==activeOrderAuthorityScope()) return;
 
                 const result=await authRpc("get_pharmflow_active_order_manifest_v3",{
                     p_pharmacy_id:pharmacyId
@@ -10316,10 +10320,20 @@ async function requestRemoveActiveOrderFile(fileId){
                     throw new Error("Order closed on the server. Refresh to verify the current Active Orders.");
                 }
 
+                // Order Cycle Identity: the closed cycle's receipts leave this
+                // browser's workspace copy (the server ledger keeps them).
+                const released=typeof releaseClosedOrderLocalReceipts==="function"
+                    ? releaseClosedOrderLocalReceipts(orderNumber) : null;
+
                 const synced=await syncCloudWorkspaceAfterStructuralChange("Order closed");
                 if(scope!==activeOrderAuthorityScope()) return;
                 if(synced!==true){
                     throw new Error("Order closed on the server. Workspace synchronization is pending.");
+                }
+                if(typeof refreshReceivingOrderCyclesNow==="function") await refreshReceivingOrderCyclesNow();
+                if(scope!==activeOrderAuthorityScope()) return;
+                if(released?.held){
+                    showToast(`${released.held} pending receipt(s) of ${orderNumber} are held for review on this device.`,"warning",10000);
                 }
 
                 await applyMasterGTINToCurrentOrder?.({silent:true});
