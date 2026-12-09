@@ -76,13 +76,20 @@ BEGIN
     -- set, and the revision returned is the one that produced it; if the
     -- manifest changes afterwards, the client sees a new revision next time
     -- and restarts its pass.
-    SELECT mm.manifest, mm.revision, mm.workspace_generation
-      INTO v_manifest, v_revision, v_manifest_generation
-      FROM public.pharmflow_active_order_manifest_v1 mm
-     WHERE mm.pharmacy_id = p_pharmacy_id;
-    SELECT gg.generation INTO v_generation
-      FROM public.pharmflow_workspace_generation_v1 gg
-     WHERE gg.pharmacy_id = p_pharmacy_id;
+    SELECT
+        (SELECT mm.manifest
+           FROM public.pharmflow_active_order_manifest_v1 mm
+          WHERE mm.pharmacy_id = p_pharmacy_id),
+        (SELECT mm.revision
+           FROM public.pharmflow_active_order_manifest_v1 mm
+          WHERE mm.pharmacy_id = p_pharmacy_id),
+        (SELECT mm.workspace_generation
+           FROM public.pharmflow_active_order_manifest_v1 mm
+          WHERE mm.pharmacy_id = p_pharmacy_id),
+        (SELECT gg.generation
+           FROM public.pharmflow_workspace_generation_v1 gg
+          WHERE gg.pharmacy_id = p_pharmacy_id)
+      INTO v_manifest, v_revision, v_manifest_generation, v_generation;
     SELECT coalesce(pg_catalog.array_agg(DISTINCT x.o ORDER BY x.o), '{}'::text[])
       INTO v_active
       FROM (
