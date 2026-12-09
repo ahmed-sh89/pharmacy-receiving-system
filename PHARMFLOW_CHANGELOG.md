@@ -1,3 +1,7 @@
+## 9 December 2026 — Production release: Order Cycle Identity, Reset Receipt Archive, faster startup
+
+Applied on Production: Delta V4 (`20261209151340`, `20261209151431`) and Order Cycle Identity + Reset Receipt Archive (`20261209153920`; working table now `ON COMMIT DROP`). HHP084 orders verified complete before the migration (LEGACY, no review). HHP107 TO-000440008 (43 units, Sep 2026) flagged for review, data kept. App changes released through PR #86 (without the Staging-only `vite.config.js`).
+
 ## 9 December 2026 — Staging application tests and faster startup permissions (Staging only)
 
 Order cycle, Reset archive and archive clearing verified in the real app on a dedicated Staging test pharmacy; Item Movement unaffected. Startup sends the permission read together with the account context read (one round trip fewer): ready 4.0 s → 1.6 s against `main` on the same data. Production untouched.

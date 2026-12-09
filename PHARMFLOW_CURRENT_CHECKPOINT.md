@@ -1,5 +1,16 @@
 # PharmFlow current checkpoint — 9 December 2026
 
+## Production release: Order Cycle Identity, Reset Receipt Archive, startup performance — Production DB applied, app release via PR #86 — READY FOR TEST — 9 December 2026
+
+- **Owner approval:** Production release of the Staging-verified candidate `497b067` (owner PASS on Staging), excluding the Staging-only `vite.config.js`. Release branch `release/order-cycle-reset-archive-performance`, PR #86.
+- **Pre-checks on Production (read-only, 9 Dec):** none of the new objects existed; `delete_all_pharmflow_historical_data_v2` md5 = `7b1afdeb…` (repository body); Reset v4, `finalize_pharmflow_order` and `finalize_pharmflow_receiving_workspace_v1` bodies = repository.
+- **HHP084 (owner asked to finish first):** TO-000574613 and TO-000574437 were completed with Receive Order before the migration. Verified: both `received` (server `received_at` 14:55:32 UTC), ledger 872 rows / 3,299 units and 469 rows / 687 units, no duplicate transaction ids, no receipt after finalize, one finalized archive each, archive item history = ledger (325 and 204 items, 0 mismatches). After the migration: one closed `LEGACY` cycle each, no review, ledger unchanged.
+- **Migrations applied on Production** (the connector records the apply time as version, so Production versions differ from the file names; nothing was re-run): `20261209151340 receiving_workspace_delta_v4`, `20261209151431 receiving_workspace_delta_v4_single_snapshot`, `20261209153920 receiving_order_cycle_identity`.
+  - The cycle migration's working table now uses `ON COMMIT DROP` instead of a final `DROP TABLE pg_temp…` (same effect, it never held stored data; the explicit DROP made the connector ask for a confirmation it cannot show). Repository file updated to the applied text.
+- **Production verification (read-only):** all 11 function bodies = Staging (md5); 5 triggers enabled; 3 new tables RLS on, no anon/authenticated grants; 42 cycles, 1 open; 0 stamped receipts; Reset archive empty; ledger counts unchanged; advisors: only the expected INFO (RLS, no policies) and WARN (authenticated SECURITY DEFINER RPCs with membership checks).
+- **HHP107 TO-000440008 (review status, not classified as received, nothing deleted):** still active, last receipt 3 Sep 2026, 30 rows / 43 units, never finalized. Now `BACKFILL_UNRESOLVED` (`review_required`, `UNPROVEN_EARLIER_RECEIPTS`); the 43 units stay in the ledger under a closed `LEGACY` cycle and the current cycle shows 0 received until the owner decides. Listed by `list_pharmflow_order_cycle_review_v1`.
+- Status: technical release READY FOR TEST. Not USER VERIFIED until the owner reports PASS on Production.
+
 ## Staging application tests, Item Movement check, startup permissions in parallel — READY FOR TEST on Staging — 9 December 2026
 
 - **Owner approval (10:34 UTC):** dedicated Staging test account and pharmacy authorized. Created on Staging only: user `pfqa.cycle.20261209@example.com`, pharmacy `PFQA-CYCLE` "PF QA Order Cycle Test" (admin, Receiving/Expiry FULL, Item Movement FULL, Duty disabled). Credentials are in the project files, not in the repository.

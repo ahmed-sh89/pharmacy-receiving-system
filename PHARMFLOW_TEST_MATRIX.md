@@ -1,3 +1,12 @@
+## Production release — 9 December 2026
+
+| Check | Result |
+|---|---|
+| HHP084 TO-000574613 / TO-000574437 before migration: received, ledger 872/3,299 and 469/687, no duplicates, no receipts after finalize, archive = ledger | PASS |
+| Production after migration: 11 function bodies = Staging (md5), 5 triggers enabled, RLS on / no client grants, 0 stamped receipts, ledger unchanged, advisors expected only | PASS |
+| Backfill: HHP084 orders LEGACY (no review); HHP107 TO-000440008 BACKFILL_UNRESOLVED + LEGACY, 43 units kept | As designed; HHP107 awaits owner review |
+| Owner operational verification on Production | PENDING |
+
 ## Startup, counters, Order Cycle Identity — Staging — 9 December 2026
 
 | Check | Result |

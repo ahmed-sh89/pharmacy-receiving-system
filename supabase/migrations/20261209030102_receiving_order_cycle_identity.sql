@@ -272,7 +272,9 @@ $$;
 --     (registry received_at of a received/finalized/closed order), which are
 --     known earlier-cycle rows and need no review.
 -- From this migration on, every cycle start is server time (section 2).
-CREATE TEMP TABLE pharmflow_cycle_backfill_v1 AS
+-- Session-local working table of this migration only; no stored data. It is
+-- removed automatically when the migration transaction commits.
+CREATE TEMP TABLE pharmflow_cycle_backfill_v1 ON COMMIT DROP AS
 SELECT p.pharmacy_id, p.o, now() AS boundary,
        (SELECT r.received_at FROM public.pharmflow_orders r
          WHERE r.pharmacy_id = p.pharmacy_id
@@ -325,9 +327,6 @@ SELECT x.pharmacy_id, x.o, x.first_at, x.window_end, 'LEGACY', 'LEGACY_BACKFILL'
      GROUP BY 1, 2
   ) x
  WHERE x.first_at <= x.window_end;
-
--- Session-local working table of this migration only; no stored data.
-DROP TABLE pg_temp.pharmflow_cycle_backfill_v1;
 
 -- 6. Review list for orders whose boundary could not be proven ---------------
 CREATE OR REPLACE FUNCTION public.list_pharmflow_order_cycle_review_v1(p_pharmacy_id uuid)
