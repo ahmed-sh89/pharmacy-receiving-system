@@ -73,10 +73,11 @@ async function call(db, pharmacy, afterAt = null, afterId = null, limit = 1000, 
 test("V4 returns active-order rows plus every orderless row; closed orders stay stored but are not returned", async () => {
     const db = await database();
     try {
-        await setManifest(db, ["TO-000574437", { id: "f2", documentId: "", orderNumber: " to-000574613 " }]);
+        await setManifest(db, ["TO-000574437", { id: "f2", documentId: "", orderNumber: " to-\\t000574613 " }]);
         await insert(db, PH, "a1", "TO-000574437", 1, 5);
         await insert(db, PH, "a2", "to-000574437 ", 2, 2);           // same order, different spacing/case
         await insert(db, PH, "b1", "TO-000574613", 3, 4);            // orderNumber fallback in manifest
+        await insert(db, PH, "b2", "to-000574613", 3.5, 2);          // whitespace in manifest is normalized like the client
         await insert(db, PH, "u1", null, 4, 3);                      // Unassigned
         await insert(db, PH, "u2", "  ", 5, 1);                      // blank order = orderless
         await insert(db, PH, "old", "TO-000555528", 6, 9);           // closed order, same item code
@@ -84,7 +85,7 @@ test("V4 returns active-order rows plus every orderless row; closed orders stay 
         await insert(db, OTHER, "x1", "TO-000574437", 7, 50);        // other pharmacy, same order number
 
         const page = await call(db, PH);
-        assert.deepEqual(page.rows.map(r => r.transaction_id), ["a1", "a2", "b1", "u1", "u2"]);
+        assert.deepEqual(page.rows.map(r => r.transaction_id), ["a1", "a2", "b1", "b2", "u1", "u2"]);
         assert.deepEqual(page.active_orders, ["TO-000574437", "TO-000574613"]);
         assert.equal(page.has_more, false);
         assert.equal(page.workspace_generation, 7);
@@ -185,4 +186,6 @@ test("migration is additive: one new SECURITY DEFINER read function, authenticat
     assert.doesNotMatch(code, /\b(INSERT|UPDATE|DELETE|TRUNCATE|ALTER TABLE|DROP|CREATE (TABLE|INDEX|POLICY))\b/i);
     assert.doesNotMatch(code, /list_pharmflow_cloud_transactions_delta_v3/);
     assert.match(code, /require_access\(\s*p_pharmacy_id, 'RECEIVING'/);
+    assert.match(code, /SELECT\s+\(SELECT mm\.manifest[\s\S]*?\)\s*,\s*\(SELECT mm\.revision[\s\S]*?INTO v_manifest, v_revision, v_manifest_generation, v_generation;/,
+        "manifest and workspace generation are read by one SQL statement/snapshot");
 });
