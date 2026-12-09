@@ -13,6 +13,8 @@
 2. The server owns cycle boundaries (manifest trigger, server clock); the browser is never a competing source of truth.
 3. Extra Items and Receiving Activity are operational counters: archived orderless receipts and earlier-cycle receipts are excluded; history stays in History/Archive/Reports. Neither shows a value before the archive for the current pharmacy is loaded.
 4. Startup renders once after authority; passive refreshers never repeat reads already loaded for the pharmacy.
+5. (Owner review, 01:46 UTC) Every entry into the Active Order Manifest opens a new cycle, atomically with that manifest write; revise keeps the cycle. Old-cycle balances can never be used by correct/cancel/allocate (server guard). An unprovable backfill boundary fails closed (zero earlier receipts, listed for review); it never falls back to "all history is current".
+6. Reset keeps its approved behaviour (deletes Current Workspace ledger rows). Old-cycle history after Reset is guaranteed only through the Finalized Archive; unfinished-order receipts are discarded by Reset. Changing that needs a separate owner decision.
 
 ## 2026-12-08 — Receiving Delta V4 (owner approved «موافق staging»)
 

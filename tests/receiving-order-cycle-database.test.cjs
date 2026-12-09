@@ -11,7 +11,7 @@ const path = require("node:path");
 const MIGRATIONS = [
     "20261209000000_receiving_workspace_delta_v4.sql",
     "20261209001447_receiving_workspace_delta_v4_single_snapshot.sql",
-    "20261209005500_receiving_order_cycle_identity.sql"
+    "20261209020000_receiving_order_cycle_identity.sql"
 ].map(name => path.join(__dirname, "../supabase/migrations", name));
 const PH = "00000000-0000-4000-8000-000000000084";
 const OTHER = "00000000-0000-4000-8000-000000000099";
@@ -29,7 +29,7 @@ async function database(seed = "") {
         END; $$;
         CREATE FUNCTION public.pharmflow_receiving_member_v2(uuid)
         RETURNS boolean LANGUAGE sql AS $$ SELECT $1 <> '${OTHER}'::uuid $$;
-        CREATE TABLE public.pharmflow_workspace_generation_v1 (pharmacy_id uuid PRIMARY KEY, generation bigint);
+        CREATE TABLE public.pharmflow_workspace_generation_v1 (pharmacy_id uuid PRIMARY KEY, generation bigint, reset_at timestamptz);
         CREATE TABLE public.pharmflow_active_order_manifest_v1 (
             pharmacy_id uuid PRIMARY KEY, manifest jsonb, revision bigint,
             updated_at timestamptz, workspace_generation bigint);
@@ -42,7 +42,7 @@ async function database(seed = "") {
             device_id text, occurred_at timestamptz, payload jsonb,
             created_at timestamptz NOT NULL DEFAULT now(),
             PRIMARY KEY (pharmacy_id, transaction_id));
-        INSERT INTO public.pharmflow_workspace_generation_v1 VALUES ('${PH}', 7);
+        INSERT INTO public.pharmflow_workspace_generation_v1 VALUES ('${PH}', 7, NULL);
     `);
     await db.exec(fs.readFileSync(MIGRATIONS[0], "utf8"));
     await db.exec(fs.readFileSync(MIGRATIONS[1], "utf8"));
@@ -51,7 +51,7 @@ async function database(seed = "") {
     return db;
 }
 
-const manifestOf = orders => JSON.stringify({ orderFiles: orders.map((o, i) => ({ id: `f${i}`, documentId: o })) });
+const manifestOf = (orders, importedAt = null) => JSON.stringify({ orderFiles: orders.map((o, i) => ({ id: `f${i}`, documentId: o, ...(importedAt ? { importedAt } : {}) })) });
 
 async function saveManifest(db, orders, revision) {
     // Same upsert shape as save_pharmflow_active_order_manifest_v4.
@@ -134,22 +134,195 @@ test("orderless and Unassigned receipts are not cycle-bound and stay visible", a
     } finally { await db.close(); }
 });
 
-test("backfill: a stale received registry starts the current cycle at received_at; unregistered orders keep every receipt", async () => {
+async function cycleRows(db, order) {
+    const { rows } = await db.query(`SELECT cycle_id, start_source, end_reason, ended_at IS NULL AS open, review_required, review_reason
+        FROM pharmflow_order_cycles_v1 WHERE pharmacy_id=$1 AND order_number=$2 ORDER BY started_at, created_at`, [PH, order]);
+    return rows;
+}
+
+test("Finalize, Close and Reset each end the cycle with their reason; every re-upload starts at zero", async () => {
+    const db = await database();
+    try {
+        // Finalize: registry marked received, then clear v2 deletes the manifest; ledger rows stay.
+        await saveManifest(db, ["TO-F"], 1);
+        await tick();
+        await receipt(db, "f-old", "TO-F", 5);
+        await db.query(`INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, uploaded_at, received_at) VALUES ($1,'TO-F','received',now(),clock_timestamp())`, [PH]);
+        await db.query("DELETE FROM pharmflow_active_order_manifest_v1 WHERE pharmacy_id=$1", [PH]);
+        assert.deepEqual((await cycleRows(db, "TO-F")).map(c => [c.end_reason, c.open]), [["FINALIZED", false]]);
+        await tick();
+        await saveManifest(db, ["TO-F"], 1);
+        assert.deepEqual((await v4(db)).rows, [], "re-upload after Finalize starts at zero");
+
+        // Close one order: save v4 rewrites the manifest without it; ledger rows stay.
+        await saveManifest(db, ["TO-F", "TO-C"], 2);
+        await tick();
+        await receipt(db, "c-old", "TO-C", 3);
+        await saveManifest(db, ["TO-F"], 3);
+        assert.equal((await cycleRows(db, "TO-C"))[0].end_reason, "CLOSED");
+        await tick();
+        await saveManifest(db, ["TO-F", "TO-C"], 4);
+        assert.deepEqual((await v4(db)).rows, [], "re-upload after Close starts at zero");
+        const { rows: kept } = await db.query("SELECT transaction_id FROM pharmflow_receiving_transactions_v1 ORDER BY 1");
+        assert.deepEqual(kept.map(r => r.transaction_id), ["c-old", "f-old"], "Finalize and Close never delete receipts");
+
+        // Reset (same statements as atomic_reset_pharmflow_current_workspace_v4, one transaction).
+        await db.exec(`BEGIN;
+            UPDATE pharmflow_workspace_generation_v1 SET generation=generation+1, reset_at=now() WHERE pharmacy_id='${PH}';
+            DELETE FROM pharmflow_orders WHERE pharmacy_id='${PH}' AND lower(trim(coalesce(status,'uploaded'))) NOT IN ('received','finalized','closed');
+            DELETE FROM pharmflow_active_order_manifest_v1 WHERE pharmacy_id='${PH}';
+            DELETE FROM pharmflow_receiving_transactions_v1 WHERE pharmacy_id='${PH}';
+            COMMIT;`);
+        assert.deepEqual((await cycleRows(db, "TO-C")).map(c => c.end_reason), ["CLOSED", "RESET"]);
+        const { rows: open } = await db.query("SELECT count(*)::int n FROM pharmflow_order_cycles_v1 WHERE ended_at IS NULL");
+        assert.equal(open[0].n, 0, "Reset ends every open cycle; cycle records themselves survive Reset");
+    } finally { await db.close(); }
+});
+
+test("revise keeps the order in the same cycle even when the file id changes", async () => {
+    const db = await database();
+    try {
+        await saveManifest(db, ["TO-R"], 1);
+        await receipt(db, "r1", "TO-R", 4);
+        const before = (await v4(db)).order_cycles["TO-R"].cycle_id;
+        // revise_pharmflow_receiving_order_v1: f||p_file replaces the file object in place.
+        await db.query(`UPDATE pharmflow_active_order_manifest_v1 SET manifest=$2::jsonb, revision=revision+1 WHERE pharmacy_id=$1`,
+            [PH, JSON.stringify({ orderFiles: [{ id: "new-file-id", documentId: "TO-R", revisionOperation: "op-1" }] })]);
+        const after = await v4(db);
+        assert.equal(after.order_cycles["TO-R"].cycle_id, before);
+        assert.deepEqual(after.rows.map(r => r.transaction_id), ["r1"]);
+    } finally { await db.close(); }
+});
+
+test("an order entering the manifest always gets a new cycle, even if an earlier exit was missed", async () => {
+    const db = await database();
+    try {
+        await saveManifest(db, ["TO-S"], 1);
+        const first = (await v4(db)).order_cycles["TO-S"].cycle_id;
+        await tick();
+        await receipt(db, "s-old", "TO-S", 2);
+        // A fresh manifest INSERT (no OLD row) with the same number.
+        await db.query("ALTER TABLE pharmflow_active_order_manifest_v1 DISABLE TRIGGER pharmflow_sync_order_cycles_v1");
+        await db.query("DELETE FROM pharmflow_active_order_manifest_v1 WHERE pharmacy_id=$1", [PH]);
+        await db.query("ALTER TABLE pharmflow_active_order_manifest_v1 ENABLE TRIGGER pharmflow_sync_order_cycles_v1");
+        await tick();
+        await saveManifest(db, ["TO-S"], 1);
+        const page = await v4(db);
+        assert.notEqual(page.order_cycles["TO-S"].cycle_id, first);
+        assert.deepEqual(page.rows, []);
+        assert.deepEqual((await cycleRows(db, "TO-S")).map(c => c.end_reason), ["SUPERSEDED_BY_UPLOAD", null]);
+    } finally { await db.close(); }
+});
+
+test("the server decides the receipt cycle; a client-supplied cycle id is replaced", async () => {
+    const db = await database();
+    try {
+        await saveManifest(db, ["TO-X"], 1);
+        const cycle = (await v4(db)).order_cycles["TO-X"].cycle_id;
+        await db.query(`INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload, order_cycle_id)
+            VALUES ($1,'forged','TO-X','I',1,'{}','11111111-1111-4111-8111-111111111111')`, [PH]);
+        await db.query(`INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload, order_cycle_id)
+            VALUES ($1,'forged-orderless','','I',1,'{}','11111111-1111-4111-8111-111111111111')`, [PH]);
+        const { rows } = await db.query("SELECT transaction_id, order_cycle_id FROM pharmflow_receiving_transactions_v1 ORDER BY 1");
+        assert.deepEqual(rows.map(r => [r.transaction_id, r.order_cycle_id]), [["forged", cycle], ["forged-orderless", null]]);
+    } finally { await db.close(); }
+});
+
+test("correct/cancel/allocate cannot use an earlier cycle's balance: negative rows are limited to the current cycle", async () => {
+    const db = await database();
+    try {
+        await saveManifest(db, ["TO-B"], 1);
+        await tick();
+        await receipt(db, "old-61", "TO-B", 61, "1012562");
+        await db.query("DELETE FROM pharmflow_active_order_manifest_v1 WHERE pharmacy_id=$1", [PH]);
+        await tick();
+        await saveManifest(db, ["TO-B"], 1);
+        await tick();
+        await receipt(db, "new-2", "TO-B", 2, "1012562");
+
+        // Moving 3 out of TO-B (old 61 + new 2 by order number = 63) must fail: the new cycle holds 2.
+        await assert.rejects(
+            db.exec(`BEGIN;
+                INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload)
+                    VALUES ('${PH}','move-out','TO-B','1012562',-3,'{}');
+                INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload)
+                    VALUES ('${PH}','move-in','','1012562',3,'{}');
+                COMMIT;`),
+            /ORDER_CYCLE_BALANCE_EXCEEDED/);
+        await db.exec("ROLLBACK").catch(() => {});
+        const { rows: none } = await db.query("SELECT count(*)::int n FROM pharmflow_receiving_transactions_v1 WHERE transaction_id LIKE 'move-%'");
+        assert.equal(none[0].n, 0, "the whole operation rolls back");
+
+        // Within the current cycle balance it succeeds, and other items/orderless rows are unaffected.
+        await db.exec(`BEGIN;
+            INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload)
+                VALUES ('${PH}','move-ok','TO-B','1012562',-2,'{}');
+            INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload)
+                VALUES ('${PH}','orderless-neg','','1012562',-1,'{}');
+            COMMIT;`);
+        const { rows: bal } = await db.query(`SELECT public.pharmflow_order_cycle_item_balance_v1($1,$2,'1012562') b`,
+            [PH, (await v4(db)).order_cycles["TO-B"].cycle_id]);
+        assert.equal(Number(bal[0].b), 0);
+        const { rows: old } = await db.query("SELECT quantity FROM pharmflow_receiving_transactions_v1 WHERE transaction_id='old-61'");
+        assert.equal(Number(old[0].quantity), 61, "the earlier cycle row is untouched");
+    } finally { await db.close(); }
+});
+
+test("backfill: proven boundary from importedAt; old receipts excluded and attributed to a LEGACY cycle", async () => {
     const seed = `
-        INSERT INTO pharmflow_active_order_manifest_v1 VALUES ('${PH}', '${manifestOf(["TO-000528294", "TO-NEW"])}'::jsonb, 4, now(), 7);
+        INSERT INTO pharmflow_active_order_manifest_v1 VALUES ('${PH}', '${manifestOf(["TO-000528294"], "2026-12-09T00:21:52.157Z")}'::jsonb, 4, '2026-12-09T00:23:02Z', 7);
         INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, uploaded_at, received_at)
             VALUES ('${PH}', 'TO-000528294', 'received', '2026-12-06T01:36:11Z', '2026-12-06T01:37:09Z');
         INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload, created_at) VALUES
-            ('${PH}', 'old-cycle', 'TO-000528294', '1012562', 61, '{}', '2026-12-06T01:36:33Z'),
+            ('${PH}', 'old-cycle', 'TO-000528294', '1012562', 61, '{}', '2026-12-06T01:36:32Z'),
             ('${PH}', 'after-reupload', 'TO-000528294', '1012562', 4, '{}', '2026-12-09T00:30:00Z'),
-            ('${PH}', 'legacy', 'TO-NEW', 'X', 2, '{}', '2026-11-01T00:00:00Z');`;
+            ('${PH}', 'closed-order', 'TO-GONE', 'X', 2, '{}', '2026-11-01T00:00:00Z');`;
     const db = await database(seed);
     try {
         const page = await v4(db);
-        assert.deepEqual(page.rows.map(r => r.transaction_id).sort(), ["after-reupload", "legacy"]);
-        assert.equal(page.order_cycles["TO-NEW"].started_at, null, "no registry: -infinity, all receipts kept");
+        assert.deepEqual(page.rows.map(r => r.transaction_id), ["after-reupload"]);
+        assert.equal(new Date(page.order_cycles["TO-000528294"].started_at).toISOString(), "2026-12-09T00:21:52.157Z");
+        const cycles = await cycleRows(db, "TO-000528294");
+        assert.deepEqual(cycles.map(c => [c.start_source, c.open, c.review_required]), [["LEGACY", false, false], ["BACKFILL", true, false]]);
+        const gone = await cycleRows(db, "TO-GONE");
+        assert.deepEqual(gone.map(c => [c.start_source, c.open]), [["LEGACY", false]]);
+        const { rows } = await db.query("SELECT count(*)::int n, count(order_cycle_id)::int stamped FROM pharmflow_receiving_transactions_v1");
+        assert.deepEqual([rows[0].n, rows[0].stamped], [3, 0], "no ledger row deleted or modified");
+        assert.deepEqual(await db.query(`SELECT public.list_pharmflow_order_cycle_review_v1($1) j`, [PH]).then(r => r.rows[0].j), []);
+    } finally { await db.close(); }
+});
+
+test("backfill fails closed: without proof the order starts at zero, keeps its history and is listed for review", async () => {
+    const seed = `
+        INSERT INTO pharmflow_active_order_manifest_v1 VALUES ('${PH}', '${JSON.stringify({ orderFiles: [
+            { id: "a", documentId: "TO-NOTIME" },
+            { id: "b", documentId: "TO-SKEW", importedAt: "2026-12-09T05:00:00Z" },
+            { id: "c", documentId: "TO-BEFORE", importedAt: "2026-12-05T00:00:00Z" },
+            { id: "d", documentId: "TO-GAP", importedAt: "2026-12-08T00:00:00Z" }] })}'::jsonb, 4, '2026-12-09T00:00:00Z', 7);
+        INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, uploaded_at, received_at) VALUES
+            ('${PH}', 'TO-BEFORE', 'received', '2026-12-04T00:00:00Z', '2026-12-06T00:00:00Z'),
+            ('${PH}', 'TO-GAP', 'uploaded', '2026-12-01T00:00:00Z', NULL);
+        INSERT INTO pharmflow_receiving_transactions_v1 (pharmacy_id, transaction_id, order_number, item_code, quantity, payload, created_at) VALUES
+            ('${PH}', 'nt', 'TO-NOTIME', 'X', 7, '{}', '2026-12-08T10:00:00Z'),
+            ('${PH}', 'sk', 'TO-SKEW', 'X', 1, '{}', '2026-12-08T10:00:00Z'),
+            ('${PH}', 'bf', 'TO-BEFORE', 'X', 2, '{}', '2026-12-05T10:00:00Z'),
+            ('${PH}', 'gp', 'TO-GAP', 'X', 3, '{}', '2026-12-02T10:00:00Z');`;
+    const db = await database(seed);
+    try {
+        const page = await v4(db);
+        assert.deepEqual(page.rows, [], "nothing historical is treated as current");
+        const review = (await db.query(`SELECT public.list_pharmflow_order_cycle_review_v1($1) j`, [PH])).rows[0].j;
+        assert.deepEqual(review.map(r => [r.order_number, r.start_source, r.review_reason, r.earlier_receipts, Number(r.earlier_quantity)]), [
+            ["TO-BEFORE", "BACKFILL_UNRESOLVED", "IMPORT_TIME_BEFORE_PREVIOUS_COMPLETION", 1, 2],
+            ["TO-GAP", "BACKFILL", "UNVERIFIED_EARLIER_RECEIPTS", 1, 3],
+            ["TO-NOTIME", "BACKFILL_UNRESOLVED", "NO_IMPORT_TIME", 1, 7],
+            ["TO-SKEW", "BACKFILL_UNRESOLVED", "IMPORT_TIME_AFTER_SERVER_SAVE", 1, 1]]);
         const { rows } = await db.query("SELECT count(*)::int n FROM pharmflow_receiving_transactions_v1");
-        assert.equal(rows[0].n, 3, "no ledger row deleted or changed");
+        assert.equal(rows[0].n, 4, "history stays stored");
+        await assert.rejects(db.query(`SELECT public.list_pharmflow_order_cycle_review_v1($1)`, [OTHER]), /PHARMFLOW_PERMISSION_DENIED/);
+        // New receipts after the migration go to the new cycle and count.
+        await receipt(db, "fresh", "TO-NOTIME", 1, "X");
+        assert.deepEqual((await v4(db)).rows.map(r => r.transaction_id), ["fresh"]);
     } finally { await db.close(); }
 });
 
@@ -184,5 +357,59 @@ test("the cycle table is closed to client roles and the V4 contract is preserved
         const { rows: exec } = await db.query(`SELECT has_function_privilege('anon','public.list_pharmflow_workspace_transactions_delta_v4(uuid,timestamptz,text,integer,timestamptz)','EXECUTE') a,
             has_function_privilege('authenticated','public.list_pharmflow_workspace_transactions_delta_v4(uuid,timestamptz,text,integer,timestamptz)','EXECUTE') b`);
         assert.deepEqual([exec[0].a, exec[0].b], [false, true]);
+    } finally { await db.close(); }
+});
+
+test("manual Staging script: one transaction, refuses a second run, records version/name/statements like the CLI", async () => {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const manual = fs.readFileSync(path.join(__dirname, "../proposals/staging/20261209020000_receiving_order_cycle_identity_STAGING_MANUAL.sql"), "utf8");
+    const body = fs.readFileSync(MIGRATIONS[2], "utf8");
+    assert.ok(manual.includes(body.trimEnd()), "migration body is byte-identical to the repository file");
+    assert.match(manual, /^BEGIN;$/m);
+    assert.match(manual, /^COMMIT;$/m);
+    assert.ok(manual.split("\n").filter(l => l.includes("zznoshzcyxmtwfbznjyr")).every(l => l.startsWith("--")), "Production ref appears only in a warning comment");
+
+    const fresh = new PGlite();
+    try {
+        // Rebuild the pre-migration schema on a fresh database.
+        await fresh.exec(`
+            CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+            CREATE SCHEMA pharmflow_auth_private;
+            CREATE FUNCTION pharmflow_auth_private.require_access(uuid, text, boolean, text, text) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+            CREATE FUNCTION public.pharmflow_receiving_member_v2(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+            CREATE TABLE public.pharmflow_workspace_generation_v1 (pharmacy_id uuid PRIMARY KEY, generation bigint, reset_at timestamptz);
+            CREATE TABLE public.pharmflow_active_order_manifest_v1 (pharmacy_id uuid PRIMARY KEY, manifest jsonb, revision bigint, updated_at timestamptz, workspace_generation bigint);
+            CREATE TABLE public.pharmflow_orders (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), pharmacy_id uuid, order_number text, status text, uploaded_at timestamptz, received_at timestamptz);
+            CREATE TABLE public.pharmflow_receiving_transactions_v1 (pharmacy_id uuid NOT NULL, transaction_id text NOT NULL, order_number text, item_code text, item_name text, gtin text, quantity numeric, source text, device_id text, occurred_at timestamptz, payload jsonb, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (pharmacy_id, transaction_id));
+            CREATE SCHEMA supabase_migrations;
+            CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text, created_by text, idempotency_key text UNIQUE, rollback text[]);`);
+        await fresh.exec(fs.readFileSync(MIGRATIONS[0], "utf8"));
+        await fresh.exec(fs.readFileSync(MIGRATIONS[1], "utf8"));
+        await fresh.exec(manual);
+        const { rows } = await fresh.query("SELECT version, name, statements FROM supabase_migrations.schema_migrations");
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].version, "20261209020000");
+        assert.equal(rows[0].name, "receiving_order_cycle_identity");
+        assert.deepEqual(rows[0].statements, [body]);
+        await assert.rejects(fresh.exec(manual), /already applied/);
+        await fresh.exec("ROLLBACK").catch(() => {});
+        const { rows: after } = await fresh.query("SELECT count(*)::int n FROM supabase_migrations.schema_migrations");
+        assert.equal(after[0].n, 1, "second run changed nothing");
+    } finally { await fresh.close(); }
+});
+
+test("manual Staging script rolls back completely when any statement fails", async () => {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const manual = fs.readFileSync(path.join(__dirname, "../proposals/staging/20261209020000_receiving_order_cycle_identity_STAGING_MANUAL.sql"), "utf8");
+    const db = new PGlite();
+    try {
+        // Missing ledger table: the body fails part-way.
+        await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+            CREATE SCHEMA supabase_migrations;
+            CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text, created_by text, idempotency_key text UNIQUE, rollback text[]);`);
+        await assert.rejects(db.exec(manual));
+        await db.exec("ROLLBACK").catch(() => {});
+        const { rows } = await db.query("SELECT to_regclass('public.pharmflow_order_cycles_v1') t, (SELECT count(*)::int FROM supabase_migrations.schema_migrations) n");
+        assert.deepEqual([rows[0].t, rows[0].n], [null, 0]);
     } finally { await db.close(); }
 });
