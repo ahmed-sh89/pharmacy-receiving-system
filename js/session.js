@@ -64,7 +64,8 @@ function initializeSession(){
     initializeArchiveDatabase()
         .then(()=>{
 
-            restoreHistoricalArchive();
+            // Startup reads the archive itself; join it instead of a 2nd read.
+            restoreHistoricalArchive({ifNotLoaded:true});
 
         })
         .catch(error=>{
@@ -1200,9 +1201,56 @@ async function closeAndArchiveCurrentOrder(targetOrderNumber,itemHistory){
    RESTORE HISTORICAL ARCHIVE
 ===================================================== */
 
-async function restoreHistoricalArchive(){
+/* One archive read at a time. A caller arriving during a read that changes
+   data (finalize, delete, reset) gets one follow-up read after it, so it never
+   receives a result fetched before its own change. Passive refreshers pass
+   {ifNotLoaded:true} and do nothing once the cloud archive of the current
+   pharmacy is loaded or loading. */
+let historicalArchiveRestore=null;
+let historicalArchiveRestoreAgain=null;
+
+function historicalArchiveLoadedForCurrentPharmacy(){
+    const pharmacy=typeof AuthState!=="undefined"?AuthState.context?.pharmacy_id:null;
+    return !!pharmacy && AppState?.archive?.cloudLoadedPharmacyId===pharmacy;
+}
+
+function restoreHistoricalArchive(options={}){
+    const pharmacy=typeof AuthState!=="undefined"?AuthState.context?.pharmacy_id||null:null;
+    if(options?.ifNotLoaded===true){
+        // Join a read already running for this pharmacy, or reuse the loaded
+        // archive; a read started before sign-in (local cache) is not enough.
+        if(historicalArchiveRestore && historicalArchiveRestore.pharmacy===pharmacy) return historicalArchiveRestore;
+        if(!historicalArchiveRestore && historicalArchiveLoadedForCurrentPharmacy()) return Promise.resolve(true);
+        if(historicalArchiveRestore) return historicalArchiveRestore.catch(()=>false).then(()=>restoreHistoricalArchive(options));
+    }
+    if(historicalArchiveRestore){
+        if(!historicalArchiveRestoreAgain){
+            historicalArchiveRestoreAgain=historicalArchiveRestore
+                .catch(()=>false)
+                .then(()=>{historicalArchiveRestoreAgain=null;return restoreHistoricalArchive();});
+        }
+        return historicalArchiveRestoreAgain;
+    }
+    const current=restoreHistoricalArchiveNow().finally(()=>{
+        if(historicalArchiveRestore===current) historicalArchiveRestore=null;
+    });
+    current.pharmacy=pharmacy;
+    historicalArchiveRestore=current;
+    return current;
+}
+
+function historicalArchiveSignature(orders,transactions,source){
+    return JSON.stringify([
+        source,
+        (orders||[]).map(order=>[order?.id||order?.archiveId||order?.orderNumber||"",order?.closedAt||order?.createdAt||"",(order?.discrepancyReport?.rows||[]).length]),
+        (transactions||[]).length
+    ]);
+}
+
+async function restoreHistoricalArchiveNow(){
     try{
         let cloudOrders = null;
+        const requestedPharmacy=typeof AuthState!=="undefined"?AuthState.context?.pharmacy_id||null:null;
 
         if(
             navigator.onLine &&
@@ -1255,7 +1303,15 @@ async function restoreHistoricalArchive(){
                 (a,b)=>new Date(b.dateTime||0)-new Date(a.dateTime||0)
             );
 
-        AppEvents.emit("archive:updated");
+        const source=cloudOrders!==null ? "cloud:"+requestedPharmacy : "local-cache";
+        AppState.archive.cloudLoadedPharmacyId = cloudOrders!==null ? requestedPharmacy : null;
+        AppState.archive.settledFor = requestedPharmacy||"local";
+        const signature=historicalArchiveSignature(AppState.archive.orders,AppState.archive.transactions,source);
+        const unchanged=AppState.archive.signature===signature;
+        AppState.archive.signature=signature;
+
+        // Re-reading an unchanged archive must not re-render every screen.
+        if(!unchanged) AppEvents.emit("archive:updated");
 
         Logger.info("Historical archive restored",{
             orders:AppState.archive.orders.length,
@@ -1267,6 +1323,11 @@ async function restoreHistoricalArchive(){
     }
     catch(error){
         Logger.error("Unable to restore archive",error);
+        const scope=(typeof AuthState!=="undefined"?AuthState.context?.pharmacy_id:null)||"local";
+        if(AppState?.archive && AppState.archive.settledFor!==scope){
+            AppState.archive.settledFor=scope;
+            AppEvents.emit("archive:updated");
+        }
         return false;
     }
 }

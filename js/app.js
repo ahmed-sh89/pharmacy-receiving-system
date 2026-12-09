@@ -58,6 +58,7 @@ window.addEventListener(
 );
 
 async function bootstrapMedryvo(){
+    globalThis.PharmFlowRenderGate?.suspend();
     try{
         applyBrandIdentity();
         document.body.classList.add("authLocked");
@@ -106,6 +107,9 @@ async function bootstrapMedryvo(){
         // Keep the protected workspace covered; expose the existing retry surface.
         showAuthenticationStartupFailure();
     }
+    finally{
+        if(globalThis.PharmFlowRenderGate?.resume()) refreshEntireUI?.();
+    }
 }
 
 function showAuthenticationStartupFailure(){
@@ -131,6 +135,7 @@ async function startApplication(){
     // Auth render and bootstrap can enter concurrently. Both await the same
     // startup, rather than resetting/rendering the runtime twice.
     if(PharmacyApp.startPromise) return PharmacyApp.startPromise;
+    globalThis.PharmFlowRenderGate?.suspend();
     const pending=Promise.resolve().then(async()=>{
 
     /* Do not expose partially hydrated KPI/dashboard markup while the
@@ -161,7 +166,7 @@ async function startApplication(){
                 await Promise.resolve(restoreHistoricalArchive());
             }
 
-            refreshEntireUI?.();
+            globalThis.PharmFlowRenderGate ? globalThis.PharmFlowRenderGate.renderNow(()=>refreshEntireUI?.()) : refreshEntireUI?.();
         }finally{
             if(authorityReady){
                 document.body.classList.remove("workspaceBooting");
@@ -185,6 +190,16 @@ async function startApplication(){
         initializeState();
 
         PharmacyApp.modules.state = true;
+
+        /* The finalized archive decides which orderless receipts are already
+           history (Extra Items, Receiving Activity). Read it in parallel with
+           the receiving authority so the first dashboard render uses it,
+           instead of showing a count that changes when it arrives later. */
+        const startupArchive=
+            (!window.PharmFlowPermissions || window.PharmFlowPermissions.allowed("RECEIVING")) &&
+            typeof restoreHistoricalArchive==="function"
+                ? Promise.resolve(restoreHistoricalArchive({ifNotLoaded:true})).catch(()=>false)
+                : null;
 
         /*
            2C.11.4.8 — BLOCK FIRST UI RENDER UNTIL SERVER AUTHORITY.
@@ -248,8 +263,13 @@ async function startApplication(){
 
         bindApplicationLifecycleEvents();
 
+        if(startupArchive){
+            // Bounded: a slow archive read never holds the workspace closed.
+            await Promise.race([startupArchive,new Promise(resolve=>setTimeout(resolve,3000))]);
+        }
 
-        refreshEntireUI();
+
+        globalThis.PharmFlowRenderGate ? globalThis.PharmFlowRenderGate.renderNow(refreshEntireUI) : refreshEntireUI();
 
 
         focusScannerInput();
@@ -291,7 +311,10 @@ async function startApplication(){
     });
     PharmacyApp.startPromise=pending;
     try{return await pending;}
-    finally{if(PharmacyApp.startPromise===pending)PharmacyApp.startPromise=null;}
+    finally{
+        if(PharmacyApp.startPromise===pending)PharmacyApp.startPromise=null;
+        if(globalThis.PharmFlowRenderGate?.resume()) refreshEntireUI?.();
+    }
 }
 
 function showWorkspaceStartupAuthorityFailure(){
@@ -299,7 +322,7 @@ function showWorkspaceStartupAuthorityFailure(){
     // hydration guard disables scanning and owns the single in-app Retry.
     if(!PharmacyApp.modules.router){startRouter();PharmacyApp.modules.router=true;}
     if(!PharmacyApp.modules.ui){initializeUI();PharmacyApp.modules.ui=true;}
-    refreshEntireUI();
+    globalThis.PharmFlowRenderGate ? globalThis.PharmFlowRenderGate.renderNow(refreshEntireUI) : refreshEntireUI();
     document.body.classList.remove("workspaceBooting");
 }
 

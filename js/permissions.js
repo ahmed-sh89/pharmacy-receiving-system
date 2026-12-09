@@ -121,6 +121,30 @@ window.PharmFlowPermissions = (() => {
   return null;
  }
  function permitted(r){return !r || allowed(r.module,r.write)&&(!r.extra||allowed(r.extra,true));}
+ let guarded=null;
+ function guardedSelector(){return guarded||(guarded=Object.values(controls).join(',')+',#btnResolveExpiryNow,[data-resolve],[data-confirm-resolution]');}
+ function applyControl(el){
+   // A native file picker can return while focus has started revalidation.
+   // Keep its previously enabled input alive so the selection is delivered;
+   // the importer awaits the current check and re-authorizes before any work.
+   if(el.matches('#orderFileInput[type="file"]') && phase==='loading' && !el.dataset.permissionBlocked)return;
+   const denied=!permitted(elementRule(el));
+   if(denied && !el.dataset.permissionBlocked){el.dataset.permissionBlocked='1';el.dataset.permissionWasDisabled=String(el.disabled);}
+   if(denied){el.disabled=true;el.setAttribute('aria-disabled','true');}
+   else if(el.dataset.permissionBlocked){el.disabled=el.dataset.permissionWasDisabled==='true';el.removeAttribute('aria-disabled');delete el.dataset.permissionBlocked;delete el.dataset.permissionWasDisabled;}
+ }
+ // DOM insertions only need their own new controls checked. A full pass over
+ // the whole document per render made every table rebuild cost O(document).
+ // Permission/state changes still run the full apply() below.
+ function applyAdded(roots){
+  const selector=guardedSelector();
+  for(const root of roots){
+   if(!root.isConnected)continue;
+   if(root.matches?.(selector))applyControl(root);
+   root.querySelectorAll?.(selector).forEach(applyControl);
+   if(root.matches?.('[data-page]')||root.querySelector?.('[data-page]')){fullPending=true;}
+  }
+ }
  function apply(){
   if(!document.body)return;
   const visibleState=active()?'ready':phase;
@@ -136,16 +160,7 @@ window.PharmFlowPermissions = (() => {
   }
   document.querySelectorAll('[data-page]').forEach(el=>{const mod=routeModule(el.dataset.page);if(mod){el.classList.toggle('permissionHidden',!allowed(mod));}});
   for(const id of ['btnZebraReceivingMode','btnZebraExpiryMode'])document.getElementById(id)?.classList.toggle('permissionHidden',!allowed(id.includes('Expiry')?'EXPIRY':'RECEIVING'));
-  document.querySelectorAll(Object.values(controls).join(',')+',#btnResolveExpiryNow,[data-resolve],[data-confirm-resolution]').forEach(el=>{
-   // A native file picker can return while focus has started revalidation.
-   // Keep its previously enabled input alive so the selection is delivered;
-   // the importer awaits the current check and re-authorizes before any work.
-   if(el.matches('#orderFileInput[type="file"]') && phase==='loading' && !el.dataset.permissionBlocked)return;
-   const denied=!permitted(elementRule(el));
-   if(denied && !el.dataset.permissionBlocked){el.dataset.permissionBlocked='1';el.dataset.permissionWasDisabled=String(el.disabled);}
-   if(denied){el.disabled=true;el.setAttribute('aria-disabled','true');}
-   else if(el.dataset.permissionBlocked){el.disabled=el.dataset.permissionWasDisabled==='true';el.removeAttribute('aria-disabled');delete el.dataset.permissionBlocked;delete el.dataset.permissionWasDisabled;}
-  });
+  document.querySelectorAll(guardedSelector()).forEach(applyControl);
   if(active() && !document.body.classList.contains('authLocked') && !document.body.classList.contains('workspaceBooting') && typeof AppRouter!=='undefined' && routeModule(AppRouter.currentRoute) && !allowed(routeModule(AppRouter.currentRoute))){
    navigateTo(allowed('EXPIRY')?'expiry':allowed('ITEM_MOVEMENT')?'item-movement':'settings',{focusScanner:false});
   }
@@ -155,10 +170,26 @@ window.PharmFlowPermissions = (() => {
   const noticeText=!active()?(phase==='loading'?'Reconnecting...':!scope()?'Sign in to verify permissions.':'Permissions unavailable. Reconnect or sign in again.'):!allowed('RECEIVING',true)||!allowed('EXPIRY',true)?`Receiving: ${({FULL:'Enabled',DISABLED:'Disabled',READ_ONLY:'Legacy Read Only'})[saved.receiving]} · Expiry: ${({FULL:'Enabled',DISABLED:'Disabled',READ_ONLY:'Legacy Read Only'})[saved.expiry]}`:'';
   if(note && note.textContent!==noticeText)note.textContent=noticeText;
  }
- let scheduled=false;
- function schedule(){if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;apply();});}
+ let scheduled=false,fullPending=false,addedRoots=new Set();
+ function flushScheduled(){
+  scheduled=false;
+  const roots=addedRoots;addedRoots=new Set();
+  if(!fullPending)applyAdded(roots);
+  if(fullPending){fullPending=false;apply();}
+ }
+ function schedule(){fullPending=true;if(scheduled)return;scheduled=true;queueMicrotask(flushScheduled);}
+ // One trailing full pass after a burst of DOM changes keeps the previous
+ // convergence for state read from AuthState, at one pass per burst.
+ let settleTimer=null;
+ function observed(records){
+  for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1)addedRoots.add(node);
+  if(!addedRoots.size)return;
+  if(settleTimer!==null)clearTimeout(settleTimer);
+  settleTimer=setTimeout(()=>{settleTimer=null;apply();},250);
+  if(scheduled)return;scheduled=true;queueMicrotask(flushScheduled);
+ }
  function bind(){
-  new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
+  new MutationObserver(observed).observe(document.body,{childList:true,subtree:true});
   for(const type of ['click','submit','keydown','input','change'])document.addEventListener(type,event=>{
    // Receiving a selection is not permission to import. Do not silently eat
    // this async input: its handler retains the File objects and fails closed

@@ -195,6 +195,10 @@ const PharmFlowCloudWorkspace = {
     receivingCursorKey:null,
     receivingDeltaV4Unavailable:false,
     receivingDeltaV4Prefetch:null,
+    /* Order Cycle Identity — open cycle per active order, from Delta V4:
+       { ORDER: {cycleId, startedAt} }. A re-uploaded order number is a new
+       cycle and never inherits receipts of an earlier cycle. */
+    orderCycles:{},
     receivingAuthorityScope:null,
     manifestMetaBusy:false,
     /* B10 Clean16 — one adaptive READ scheduler + foreground de-duplication.
@@ -648,6 +652,7 @@ function resetRuntimeForAuthenticatedContextChange(newScope){
         PharmFlowCloudWorkspace.receivingCursorKey=null;
         PharmFlowCloudWorkspace.receivingDeltaV4Unavailable=false;
         PharmFlowCloudWorkspace.receivingDeltaV4Prefetch=null;
+        PharmFlowCloudWorkspace.orderCycles={};
         PharmFlowCloudWorkspace.receivingAuthorityScope=null;
         PharmFlowCloudWorkspace.startupAuthorityScope=null;
         PharmFlowCloudWorkspace.manifestBootstrapPromise=null;
@@ -2014,6 +2019,11 @@ function rebuildReceivingQuantitiesFromLedger(){
             return;
         }
 
+        // A receipt of an earlier cycle of a re-uploaded order never counts.
+        if(typeof receivingTxInCurrentOrderCycle==="function" && !receivingTxInCurrentOrderCycle(tx)){
+            return;
+        }
+
         totals.set(
             code,
             (totals.get(code)||0)+toNumber(tx?.quantity,0)
@@ -2166,9 +2176,12 @@ function normalizeCloudReceivingTransaction(tx){
         correctsTransactionId:toSafeString(payload?.correctsTransactionId||""),
         manual:payload?.manual===true,
         unassigned:payload?.unassigned===true,
+        orderCycleId:toSafeString(tx?.order_cycle_id||tx?.orderCycleId||""),
+        syncCreatedAt:toSafeString(tx?.sync_created_at||tx?.syncCreatedAt||""),
         cloudSynced:true
     };
 }
+
 
 function mergeCloudReceivingLedger(rows,options={}){
     let changed=false;
@@ -2191,6 +2204,8 @@ function mergeCloudReceivingLedger(rows,options={}){
                 existing.cloudSynced=true;
                 changed=true;
             }
+            if(tx.orderCycleId && existing.orderCycleId!==tx.orderCycleId){existing.orderCycleId=tx.orderCycleId;changed=true;}
+            if(tx.syncCreatedAt && !existing.syncCreatedAt){existing.syncCreatedAt=tx.syncCreatedAt;}
             continue;
         }
 
@@ -2259,6 +2274,54 @@ const RECEIVING_DELTA_V4_RPC="list_pharmflow_workspace_transactions_delta_v4";
 const RECEIVING_DELTA_V4_PAGE_LIMIT=1000;
 const RECEIVING_DELTA_V4_MAX_PASSES=3;
 
+/* Order Cycle Identity (approved rule). A receipt of an active order belongs
+   to its current cycle when it carries that cycle id or, for receipts written
+   before cycle identity, when the server stored it at or after the cycle
+   start. Orderless receipts, orders without a known cycle (V3 fallback,
+   pre-migration server) and local receipts not yet confirmed are kept. */
+function receivingTxInCurrentOrderCycle(tx){
+    const order=normalizeOrderNumber(tx?.selectedOrderNumber||tx?.orderId||tx?.orderNumber||"");
+    if(!order) return true;
+    const cycle=PharmFlowCloudWorkspace.orderCycles?.[order];
+    if(!cycle?.cycleId) return true;
+    if(tx?.orderCycleId) return tx.orderCycleId===cycle.cycleId;
+    if(tx?.syncCreatedAt && cycle.startedAt){
+        const stored=Date.parse(tx.syncCreatedAt),started=Date.parse(cycle.startedAt);
+        if(Number.isFinite(stored) && Number.isFinite(started)) return stored>=started;
+    }
+    return true;
+}
+
+function receivingOrderCyclesFromPage(page){
+    const cycles={};
+    const source=page?.order_cycles && typeof page.order_cycles==="object" ? page.order_cycles : {};
+    for(const [key,value] of Object.entries(source)){
+        const order=normalizeOrderNumber(key);
+        if(order && value?.cycle_id) cycles[order]={cycleId:String(value.cycle_id),startedAt:value.started_at||null};
+    }
+    return cycles;
+}
+
+/* Called on the first page of a full (non-resumed) V4 pass, which re-reads
+   every current-cycle receipt. Local confirmed receipts of an order whose
+   cycle is new to this PC and that do not carry that cycle are dropped from
+   the local workspace copy (the server ledger keeps them, untouched); the
+   pass restores every receipt that belongs to the current cycle. */
+function applyReceivingOrderCycles(cycles){
+    const previous=PharmFlowCloudWorkspace.orderCycles||{};
+    PharmFlowCloudWorkspace.orderCycles=cycles;
+    const changed=new Set(Object.keys(cycles).filter(order=>previous[order]?.cycleId!==cycles[order].cycleId));
+    if(!changed.size || !Array.isArray(AppState?.workspace?.receivingHistory)) return false;
+    const before=AppState.workspace.receivingHistory.length;
+    AppState.workspace.receivingHistory=AppState.workspace.receivingHistory.filter(tx=>{
+        const order=normalizeOrderNumber(tx?.selectedOrderNumber||tx?.orderId||tx?.orderNumber||"");
+        if(!order || !changed.has(order)) return true;
+        if(tx?.orderCycleId) return tx.orderCycleId===cycles[order].cycleId;
+        return tx?.cloudSynced!==true;
+    });
+    return AppState.workspace.receivingHistory.length!==before;
+}
+
 function isReceivingDeltaV4Unavailable(error){
     const message=[error?.code,error?.message,error?.details,error?.hint]
         .filter(Boolean).join(" ");
@@ -2268,10 +2331,14 @@ function isReceivingDeltaV4Unavailable(error){
 function receivingDeltaV4ScopeKey(page){
     const orders=(Array.isArray(page?.active_orders)?page.active_orders:[])
         .map(value=>normalizeOrderNumber(value)).filter(Boolean).sort();
+    // The open cycle of each order is part of the scope: a re-uploaded order
+    // number restarts the pass, like a newly activated order.
+    const cycles=receivingOrderCyclesFromPage(page);
     return JSON.stringify([
         page?.workspace_generation??null,
         page?.manifest_generation??null,
-        orders
+        orders,
+        orders.map(order=>cycles[order]?.cycleId||null)
     ]);
 }
 
@@ -2396,6 +2463,10 @@ async function pullReceivingLedgerDeltaV4(pharmacyId,readScope){
                 if(resume && key!==cloud.receivingCursorKey){
                     restart=true;
                     break;
+                }
+                if(!resume && applyReceivingOrderCycles(receivingOrderCyclesFromPage(page))){
+                    changedAny=true;
+                    merged=true;
                 }
             }
             else if(key!==passKey){
