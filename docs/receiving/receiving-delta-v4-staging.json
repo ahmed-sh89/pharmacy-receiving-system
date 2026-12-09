@@ -3,7 +3,7 @@
   "scope": "Receiving Delta V4 fast startup, parallel startup requests, startup render/request de-duplication, archive-consistent counters and Order Cycle Identity, Staging only (8-9 December 2026). vite.config.js is the Staging preview allowance and must be excluded from any Production PR.",
   "changes": {
     "PHARMFLOW_CHANGELOG.md": "92701ba2a861787c9f16e4b3f95dd77b0ab62334",
-    "PHARMFLOW_CURRENT_CHECKPOINT.md": "e57405cd13455702a909121899ed7ae4edc4beee",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "ec1ae6a87b1b3c6351c316ef724543ab6830e097",
     "cloud-workspace.js": "9f9b0cb418e0c151d18b6c16f5537a1eec571ee1",
     "index.html": "7f57d56e1747a8ab29b76d49a7728c73f89dfd1f",
     "js/app.js": "db186f76f15703ba53f42ba56f4e950ea97a4671",

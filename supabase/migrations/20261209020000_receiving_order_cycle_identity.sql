@@ -97,9 +97,10 @@ $$;
 REVOKE ALL ON FUNCTION public.pharmflow_manifest_order_numbers_v1(jsonb) FROM PUBLIC, anon, authenticated;
 
 -- 2. Cycle event on every manifest write ------------------------------------
--- * An order that is not in the new manifest ends its cycle (FINALIZED when
---   the registry records a receipt completion inside this cycle, RESET when
---   this transaction carries the Reset marker of section 7, otherwise CLOSED).
+-- * An order that is not in the new manifest ends its cycle: RESET when this
+--   transaction carries this pharmacy's Reset marker (section 7; takes
+--   precedence), else FINALIZED when the registry records a completion inside
+--   this cycle, otherwise CLOSED.
 -- * An order that enters the manifest (INSERT, or UPDATE where it was not in
 --   the previous manifest) always gets a NEW cycle; any stale open cycle of
 --   that number is ended first (SUPERSEDED_BY_UPLOAD). A re-upload therefore
@@ -135,13 +136,15 @@ BEGIN
        SET ended_at = pg_catalog.now(),
            end_reason = CASE
                WHEN c.order_number = ANY (v_active) THEN 'SUPERSEDED_BY_UPLOAD'
+               -- A real Reset of this pharmacy in this transaction always wins,
+               -- even when the registry already says received/finalized.
+               WHEN v_reset THEN 'RESET'
                WHEN EXISTS (
                    SELECT 1 FROM public.pharmflow_orders r
                     WHERE r.pharmacy_id = v_pharmacy
                       AND pg_catalog.upper(pg_catalog.regexp_replace(r.order_number, '\s+', '', 'g')) = c.order_number
                       AND pg_catalog.lower(pg_catalog.btrim(coalesce(r.status, ''))) IN ('received', 'finalized', 'closed')
                       AND r.received_at >= c.started_at) THEN 'FINALIZED'
-               WHEN v_reset THEN 'RESET'
                ELSE 'CLOSED' END
      WHERE c.pharmacy_id = v_pharmacy
        AND c.ended_at IS NULL
@@ -467,9 +470,13 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
+    -- Every non-Reset writer creates the row with generation 0 and no
+    -- reset_at (save/patch/close paths: ON CONFLICT DO NOTHING). Reset creates
+    -- it with generation 1 and reset_at, or increments it by exactly one and
+    -- sets a new reset_at. Only those two shapes are a Reset.
     IF NEW.reset_at IS NOT NULL AND (
-           (TG_OP = 'INSERT' AND coalesce(NEW.generation, 0) >= 1)
-        OR (TG_OP = 'UPDATE' AND NEW.generation > OLD.generation
+           (TG_OP = 'INSERT' AND NEW.generation = 1)
+        OR (TG_OP = 'UPDATE' AND NEW.generation = OLD.generation + 1
             AND NEW.reset_at IS DISTINCT FROM OLD.reset_at)) THEN
         INSERT INTO pharmflow_receiving_private.reset_markers_v1
             (pharmacy_id, reset_xact, generation, reset_at, reset_by)

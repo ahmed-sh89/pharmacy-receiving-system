@@ -366,3 +366,60 @@ test("Delete All Historical Data across three pharmacies: only the target's arch
         assert.deepEqual(await count(), { [P3]: 4 });
     } finally { await db.close(); }
 });
+
+test("a real Reset records RESET even for an order already received/finalized; Finalize and Close keep their reasons", async () => {
+    const db = await database();
+    try {
+        // Completed earlier in this cycle (registry received), still active when Reset runs.
+        await saveManifest(db, ["TO-DONE", "TO-OPEN"]);
+        await tick();
+        await receipt(db, "d1", "TO-DONE", 5);
+        await db.query(`INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, uploaded_at, received_at) VALUES ($1,'TO-DONE','received',now(),clock_timestamp())`, [PH]);
+        await reset(db);
+        const { rows } = await db.query("SELECT order_number, end_reason FROM pharmflow_order_cycles_v1 WHERE pharmacy_id=$1 ORDER BY order_number", [PH]);
+        assert.deepEqual(rows.map(r => [r.order_number, r.end_reason]), [["TO-DONE", "RESET"], ["TO-OPEN", "RESET"]]);
+        assert.deepEqual((await archived(db)).map(r => r.transaction_id), ["d1"]);
+
+        // Normal Finalize (no Reset) stays FINALIZED; normal Close stays CLOSED.
+        await saveManifest(db, ["TO-F", "TO-C"]);
+        await tick();
+        await db.query(`UPDATE pharmflow_orders SET received_at=clock_timestamp() WHERE pharmacy_id=$1 AND order_number='TO-DONE'`, [PH]);
+        await db.query(`INSERT INTO pharmflow_orders (pharmacy_id, order_number, status, uploaded_at, received_at) VALUES ($1,'TO-F','received',now(),clock_timestamp())`, [PH]);
+        await saveManifest(db, ["TO-F"]);                       // Close TO-C
+        await db.query("DELETE FROM pharmflow_active_order_manifest_v1 WHERE pharmacy_id=$1", [PH]); // Finalize TO-F
+        const { rows: r2 } = await db.query("SELECT order_number, end_reason FROM pharmflow_order_cycles_v1 WHERE order_number IN ('TO-F','TO-C') ORDER BY order_number");
+        assert.deepEqual(r2.map(r => [r.order_number, r.end_reason]), [["TO-C", "CLOSED"], ["TO-F", "FINALIZED"]]);
+    } finally { await db.close(); }
+});
+
+test("Reset marker: normal first-time initialization and ordinary updates never mark; only the real Reset (first or later) marks and archives", async () => {
+    const db = await database();
+    const P4 = "00000000-0000-4000-8000-000000000055";
+    const markers = async () => (await db.query("SELECT pharmacy_id, generation FROM pharmflow_receiving_private.reset_markers_v1 ORDER BY created_at, generation")).rows.map(r => [r.pharmacy_id, Number(r.generation)]);
+    try {
+        // Normal initialization, exactly as save/patch/close paths do it.
+        await db.query("INSERT INTO pharmflow_workspace_generation_v1 (pharmacy_id, generation) VALUES ($1, 0) ON CONFLICT (pharmacy_id) DO NOTHING", [P4]);
+        await db.query("INSERT INTO pharmflow_workspace_generation_v1 (pharmacy_id, generation) VALUES ($1, 0) ON CONFLICT (pharmacy_id) DO NOTHING", [P4]);
+        // Ordinary updates: timestamps, reset_at without increment, increment without reset_at, a jump of two.
+        await db.query("UPDATE pharmflow_workspace_generation_v1 SET updated_at=now() WHERE pharmacy_id=$1", [P4]);
+        await db.query("UPDATE pharmflow_workspace_generation_v1 SET reset_at=now() WHERE pharmacy_id=$1", [P4]);
+        await db.query("UPDATE pharmflow_workspace_generation_v1 SET generation=generation+1 WHERE pharmacy_id=$1", [P4]);
+        await db.query("UPDATE pharmflow_workspace_generation_v1 SET generation=generation+2, reset_at=clock_timestamp() WHERE pharmacy_id=$1", [P4]);
+        // An initial row that is not a Reset shape (generation 0 with reset_at, or generation 5).
+        await db.query("INSERT INTO pharmflow_workspace_generation_v1 (pharmacy_id, generation, reset_at) VALUES ('00000000-0000-4000-8000-000000000044', 0, now())");
+        await db.query("INSERT INTO pharmflow_workspace_generation_v1 (pharmacy_id, generation, reset_at) VALUES ('00000000-0000-4000-8000-000000000033', 5, now())");
+        assert.deepEqual(await markers(), []);
+        await receipt(db, "keep", "", 1, P4);
+        await db.query("DELETE FROM pharmflow_receiving_transactions_v1 WHERE transaction_id='keep'");
+        assert.deepEqual(await archived(db), [], "no archive outside a Reset");
+
+        // First-ever Reset of a pharmacy with no generation row (INSERT generation 1), then a later Reset (UPDATE +1).
+        const P5 = "00000000-0000-4000-8000-000000000022";
+        await receipt(db, "first", "", 1, P5);
+        await reset(db, P5);
+        await receipt(db, "second", "", 1, P5);
+        await reset(db, P5);
+        assert.deepEqual(await markers(), [[P5, 1], [P5, 2]]);
+        assert.deepEqual((await archived(db)).map(r => [r.transaction_id, Number(r.reset_generation)]), [["first", 1], ["second", 2]]);
+    } finally { await db.close(); }
+});
