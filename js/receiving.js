@@ -108,6 +108,10 @@ async function receiveParsedBarcode(parsed,queueOptions={}){
     try{ masterRecord=await IdentifierService.resolve(identifierDisplay); }
     catch(error){ handleReceivingFailure(error?.message||"Unable to resolve identifier"); return false; }
 
+    /* Device-local memory of the exact scan for the optional Expiry quick add.
+       It never affects this Receiving operation. */
+    window.ReceivingExpiryQuick?.rememberScan(parsed);
+
     const current=masterRecord?.found ? {
         item:getReceivingItemByItemCode(masterRecord.itemCode),
         itemCode:normalizeItemCode(masterRecord.itemCode),

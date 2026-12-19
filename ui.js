@@ -2176,6 +2176,7 @@ function refreshLastScan(){
         );
 
         refreshLastScanQuantityControl();
+        window.ReceivingExpiryQuick?.render(null);
 
         return;
     }
@@ -2234,6 +2235,9 @@ function refreshLastScan(){
     );
 
     refreshLastScanQuantityControl();
+
+    /* Optional Expiry awareness. Presentation only; never alters Receiving. */
+    window.ReceivingExpiryQuick?.render(scan);
 
 }
 

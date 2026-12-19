@@ -361,6 +361,7 @@ test("wiring: upload and Close refresh the cycle; Close releases only the browse
     assert.match(excel, /await refreshReceivingOrderCyclesNow\(\);\s*assertOrderImportScope\(importScope\);\s*\}\s*publishConfirmedOrderUpload\(\);/);
     assert.match(cloud, /AppEvents\.on\("receiving:transaction",queueNewReceivingTransaction\)/);
     for (const file of ["js/state.js", "ui.js", "js/excel.js", "cloud-workspace.js", "js/receiving-release.js"]) {
-        assert.equal((html.match(new RegExp(file.replace(/[.\/]/g, "\\$&") + "\\?v=ORDER_CYCLE_CLIENT_20261209", "g")) || []).length, 2, file);
+        const tag = file === "ui.js" ? "EXPIRY_QUICK_20261219" : "ORDER_CYCLE_CLIENT_20261209"; // ui.js re-versioned by the Expiry quick add
+        assert.equal((html.match(new RegExp(file.replace(/[.\/]/g, "\\$&") + "\\?v=" + tag, "g")) || []).length, 2, file);
     }
 });
