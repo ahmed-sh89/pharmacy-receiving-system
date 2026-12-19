@@ -18,7 +18,8 @@ const expiryDesktopSave=JSON.parse(fs.readFileSync('docs/expiry-desktop-save-pro
 const onboardingDocs=JSON.parse(fs.readFileSync('docs/claude-onboarding-docs-release.json','utf8'));
 const deltaV4=JSON.parse(fs.readFileSync('docs/receiving/receiving-delta-v4-staging.json','utf8'));
 const orderCycleClientFix=JSON.parse(fs.readFileSync('docs/receiving/order-cycle-client-fix.json','utf8'));
-const currentProductionChanges={...orderExcelReader.changes,...expiryDesktopSave.changes,...onboardingDocs.changes,...deltaV4.changes,...orderCycleClientFix.changes};
+const expiryQuick=JSON.parse(fs.readFileSync('docs/receiving/expiry-quick-staging.json','utf8'));
+const currentProductionChanges={...orderExcelReader.changes,...expiryDesktopSave.changes,...onboardingDocs.changes,...deltaV4.changes,...orderCycleClientFix.changes,...expiryQuick.changes};
 const historical=JSON.parse(fs.readFileSync('docs/duty/RELEASE_MANIFEST.json','utf8'));
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const blobHash=bytes=>crypto.createHash('sha1').update(Buffer.from(`blob ${bytes.length}\0`)).update(bytes).digest('hex');
@@ -149,7 +150,7 @@ test('Manage Orders Excel reader hotfix matches its reviewed files',()=>{
  ]);
  git('merge-base','--is-ancestor',orderExcelReader.production_base,'HEAD');
  for(const [file, expected] of Object.entries(orderExcelReader.changes)){
-  assert.equal(blobHash(fs.readFileSync(file)),orderCycleClientFix.changes[file] ?? deltaV4.changes[file] ?? onboardingDocs.changes[file] ?? expiryDesktopSave.changes[file] ?? expected,file);
+  assert.equal(blobHash(fs.readFileSync(file)),expiryQuick.changes[file] ?? orderCycleClientFix.changes[file] ?? deltaV4.changes[file] ?? onboardingDocs.changes[file] ?? expiryDesktopSave.changes[file] ?? expected,file);
  }
 });
 
@@ -160,7 +161,7 @@ test('Desktop Expiry save hotfix matches its reviewed files',()=>{
  ]);
  git('merge-base','--is-ancestor',expiryDesktopSave.production_base,'HEAD');
  for(const [file, expected] of Object.entries(expiryDesktopSave.changes)){
-  assert.equal(blobHash(fs.readFileSync(file)),orderCycleClientFix.changes[file] ?? deltaV4.changes[file] ?? onboardingDocs.changes[file] ?? expected,file);
+  assert.equal(blobHash(fs.readFileSync(file)),expiryQuick.changes[file] ?? orderCycleClientFix.changes[file] ?? deltaV4.changes[file] ?? onboardingDocs.changes[file] ?? expected,file);
  }
 });
 
@@ -168,7 +169,7 @@ test('Claude onboarding documentation release changes only its declared document
  assert.deepEqual(Object.keys(onboardingDocs.changes).sort(),['PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md']);
  git('merge-base','--is-ancestor',onboardingDocs.production_base,'HEAD');
  for(const [file, expected] of Object.entries(onboardingDocs.changes)){
-  assert.equal(blobHash(fs.readFileSync(file)),orderCycleClientFix.changes[file] ?? deltaV4.changes[file] ?? expected,file);
+  assert.equal(blobHash(fs.readFileSync(file)),expiryQuick.changes[file] ?? orderCycleClientFix.changes[file] ?? deltaV4.changes[file] ?? expected,file);
  }
 });
 
@@ -177,7 +178,7 @@ test('Receiving Delta V4 Staging change set matches its reviewed files',()=>{
   'PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md','cloud-workspace.js','index.html','js/app.js','js/auth.js','js/master-gtin.js','js/orders.js','js/permissions.js','js/receiving-recovery.js','js/reports.js','js/session.js','tests/receiving-duplicate-line-allocation.test.cjs','tests/receiving-final-projection.test.cjs','ui.js'
  ]);
  git('merge-base','--is-ancestor',deltaV4.production_base,'HEAD');
- for(const [file, expected] of Object.entries(deltaV4.changes))assert.equal(blobHash(fs.readFileSync(file)),orderCycleClientFix.changes[file] ?? expected,file);
+ for(const [file, expected] of Object.entries(deltaV4.changes))assert.equal(blobHash(fs.readFileSync(file)),expiryQuick.changes[file] ?? orderCycleClientFix.changes[file] ?? expected,file);
 });
 
 test('Order Cycle Identity browser fix matches its reviewed files',()=>{
@@ -185,7 +186,13 @@ test('Order Cycle Identity browser fix matches its reviewed files',()=>{
   'CLAUDE.md','PHARMFLOW_CHANGELOG.md','PHARMFLOW_CURRENT_CHECKPOINT.md','PHARMFLOW_DECISION_REGISTER.md','PHARMFLOW_TEST_MATRIX.md','cloud-workspace.js','index.html','js/excel.js','js/receiving-release.js','js/state.js','ui.js'
  ]);
  git('merge-base','--is-ancestor',orderCycleClientFix.production_base,'HEAD');
- for(const [file, expected] of Object.entries(orderCycleClientFix.changes))assert.equal(blobHash(fs.readFileSync(file)),expected,file);
+ for(const [file, expected] of Object.entries(orderCycleClientFix.changes))assert.equal(blobHash(fs.readFileSync(file)),expiryQuick.changes[file] ?? expected,file);
+});
+
+test('Receiving → Expiry quick add Staging change set matches its reviewed files',()=>{
+ git('merge-base','--is-ancestor',expiryQuick.production_base,'HEAD');
+ for(const [file, expected] of Object.entries(expiryQuick.changes))assert.equal(blobHash(fs.readFileSync(file)),expected,file);
+ for(const path of ['css/duty.css','js/duty.js','js/duty-model.js','.github/workflows/deploy.yml','cloud-workspace.js','js/state.js'])assert.ok(!Object.hasOwn(expiryQuick.changes,path),path);
 });
 
 test('release isolation rejects mutations to Duty, deployment, and accepted Receiving files',()=>{

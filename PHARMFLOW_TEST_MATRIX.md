@@ -1,3 +1,14 @@
+## Receiving → Expiry quick integration — 19 December 2026 (Staging)
+
+| Check | Result |
+|---|---|
+| `tests/receiving-expiry-quick.test.cjs`: 3/6/12 months, custom range + 2027, shared setting Desktop/Handheld, different Batches, GS1, manual (no 2D), 5 then 3, double click/retry idempotency, Expiry failure leaves Receiving byte-identical, permission gating, wiring, migration | PASS 14/14 |
+| Staging API with the QA account: setting save/get/conflict/invalid range; anon, other pharmacy and direct table denied; GS1 5 + same-id retry + 3 = 8 (2 events); manual PLAIN add | PASS 18/18 |
+| Staging Preview, real Chromium, Desktop 1440×900 and TC26 viewport 360×640: alert in card, card height and page scroll unchanged, no input focused on Handheld open, focus back to scanner, double click → one add | PASS |
+| Full suite vs `main` e24ca3f | No new failure (pre-existing failures unchanged); release-isolation pins updated |
+| Physical Zebra TC26 | NOT TESTED — owner |
+| Owner functional test on Staging Preview | PENDING |
+
 ## Final closure — 9 December 2026
 
 | Check | Result |

@@ -61,7 +61,7 @@ body.zebraDevice #lastScanCard>.rxExpiryAddHandheld{position:absolute;top:6px;ri
 .expiryAlertSettingsCard{margin-bottom:16px}
 .expiryAlertModes{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .expiryAlertModes button{height:36px;padding:0 14px;border:1px solid #cad6e5;border-radius:8px;background:#fff;color:#243b55;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
-.expiryAlertModes button[aria-checked=true]{border-color:var(--primary,#0b5ed7);background:var(--primary-soft,#eaf2ff);color:var(--primary,#0b5ed7)}
+.expiryAlertSettingsCard .expiryAlertModes button.isSelected,#page-settings .expiryAlertModes button[aria-checked="true"]{border-color:var(--primary,#0b5ed7);background:var(--primary-soft,#eaf2ff);color:var(--primary,#0b5ed7)}
 .expiryAlertRange{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-bottom:12px}
 .expiryAlertRange[hidden]{display:none}
 .expiryAlertRange label{display:grid;gap:4px;font-size:12px;font-weight:650;color:#50647e}

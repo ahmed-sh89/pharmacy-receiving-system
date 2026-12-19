@@ -1,0 +1,20 @@
+{
+  "production_base": "e24ca3fc8f60a64cd6f9210052abc46b4cbae49d",
+  "scope": "Receiving \u2192 Expiry quick integration, Staging only, 19 December 2026. Modified tracked files; new files: js/receiving-expiry-quick.js, css/receiving-expiry-quick.css, tests/receiving-expiry-quick.test.cjs, supabase/migrations/20261219232455_expiry_alert_setting.sql. vite.config.js carries the Staging-only Preview allowance.",
+  "changes": {
+    "PHARMFLOW_CHANGELOG.md": "ef2e1dffa82bbad51144397d148d3e6f11f78cf6",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "5eaf39f2d9d850fafa550ab771fcb0a538f02cbf",
+    "PHARMFLOW_DECISION_REGISTER.md": "6086d3350f460bcddaf4f4891d8d97fc86dfc118",
+    "PHARMFLOW_TEST_MATRIX.md": "38a45f2db6226b304e595080f95c2caf940a2bc4",
+    "docs/PHARMFLOW_CODE_MAP.md": "4d19899960a7dc6e2939498beaa0f33808a03409",
+    "index.html": "26a0b4ce0180011779c78d72d84292f03ab689b2",
+    "js/handheld-runtime.js": "6c426bd1aa4dc2ab40e661e3afafad4b212a64fd",
+    "js/permissions.js": "ed72a6fa9f6f1eafc9a434a6f588eb6a1fc6bd6f",
+    "js/receiving.js": "34f62780366c3deb8248c4bd392ecf539fcee5d7",
+    "tests/duty-release-isolation.test.cjs": "b9b96f5d5cf1b81d4b7c0d00b90a763492448c7d",
+    "tests/receiving-delta-v4-client.test.cjs": "0128648102fcb5c3626115e22d9b215aa01d4563",
+    "tests/receiving-order-cycle-client.test.cjs": "3b01a9ba3277d19ddf727c1aa2c4c386e9a457f3",
+    "ui.js": "4766560feb2d6b66f6659c4cb7713083e1a80351",
+    "vite.config.js": "e55e95afb1d07103b7cc1228611a9c0d1f644e3b"
+  }
+}

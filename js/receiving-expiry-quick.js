@@ -420,7 +420,7 @@ const ReceivingExpiryQuick=(()=>{
   if(operators?.parentElement===panel)panel.insertBefore(card,operators);else panel.appendChild(card);
   let mode='M6';
   const buttons=[...card.querySelectorAll('[data-mode]')],range=card.querySelector('.expiryAlertRange'),start=card.querySelector('[data-alert-start]'),end=card.querySelector('[data-alert-end]'),message=card.querySelector('.expiryAlertMessage'),save=card.querySelector('[data-alert-save]');
-  const paint=()=>{buttons.forEach(b=>{const on=b.dataset.mode===mode;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;});range.hidden=mode!=='RANGE';};
+  const paint=()=>{buttons.forEach(b=>{const on=b.dataset.mode===mode;b.setAttribute('aria-checked',String(on));b.classList.toggle('isSelected',on);b.tabIndex=on?0:-1;});range.hidden=mode!=='RANGE';};
   card.fill=value=>{mode=value?.mode||'M6';start.value=value?.range_start||'';end.value=value?.range_end||'';paint();message.textContent='';};
   buttons.forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.mode;paint();message.textContent='';}));
   card.querySelector('[data-alert-year]').addEventListener('click',()=>{const y=Number((start.value||'').slice(0,4))||new Date().getFullYear()+1;start.value=`${y}-01-01`;end.value=`${y}-12-31`;});
