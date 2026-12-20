@@ -6,7 +6,7 @@
 | CI suites + release isolation vs `main` | No new failure |
 | `npm audit --audit-level=low`, `npm run build` | 0 vulnerabilities, PASS |
 | Staging Preview `f75d947`, Chromium Desktop 1440 + TC26 viewport 360×640 | PASS (dropdowns, 2027, multi-year save, stale alert hidden, CLEAR resets, 5+3=8, focus) |
-| Physical Zebra TC26 | NOT TESTED — owner |
+| Physical Zebra TC26 / owner acceptance | PASS — owner, 20 Dec 2026 |
 
 ## Receiving → Expiry quick integration — 19 December 2026 (Staging)
 
