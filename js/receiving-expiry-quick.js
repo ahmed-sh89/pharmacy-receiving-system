@@ -90,7 +90,7 @@ const ReceivingExpiryQuick=(()=>{
   const inside=value.mode==='RANGE'?(e.iso>=value.range_start&&e.iso<=value.range_end)
    :e.iso<=isoDay(addMonths(today,PRESET_MONTHS[value.mode]));
   if(!inside)return null;
-  return {expiry:e,expired:e.iso<todayIso,label:e.monthOnly?`${pad(e.month)}/${e.year}`:`${pad(e.day)}/${pad(e.month)}/${e.year}`,remaining:remainingText(e,today)};
+  return {expiry:e,expired:e.iso<todayIso,label:`${pad(e.month)}/${e.year}`,remaining:remainingText(e,today)};
  }
  function remainingText(e,today=new Date()){
   const start=new Date(today.getFullYear(),today.getMonth(),today.getDate()),end=new Date(e.year,e.month-1,e.day);
@@ -208,7 +208,7 @@ const ReceivingExpiryQuick=(()=>{
    const hit=evaluate(scan.expiry);
    alert.hidden=!hit;
    if(hit){
-    alert.querySelector('[data-rx-exp-date]').textContent=onHandheld?'EXP '+(hit.expiry.monthOnly?hit.label.replace(/^(\d\d)\/\d\d(\d\d)$/,'$1/$2'):hit.label.replace(/^\d\d\/(\d\d)\/\d\d(\d\d)$/,'$1/$2')):'Expiry '+hit.label;
+    alert.querySelector('[data-rx-exp-date]').textContent=onHandheld?`EXP ${pad(hit.expiry.month)}/${String(hit.expiry.year).slice(-2)}`:'Expiry '+hit.label;
     alert.querySelector('[data-rx-exp-left]').textContent=hit.remaining;
     alert.title=`Batch ${scan.lot||'—'} expires ${hit.label}${hit.expired?' (expired)':''}`;
     alert.setAttribute('aria-label',alert.title);

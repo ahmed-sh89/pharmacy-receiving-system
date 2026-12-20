@@ -62,7 +62,7 @@ test('custom range: explicit start/end inclusive, full year 2027, month-only GS1
  const {Q}=fixture(),today=new Date(2026,11,19),y2027={mode:'RANGE',range_start:'2027-01-01',range_end:'2027-12-31'};
  assert.ok(Q.evaluate('2027-01-01',y2027,today));assert.ok(Q.evaluate('2027-12-31',y2027,today));
  assert.equal(Q.evaluate('2026-12-31',y2027,today),null);assert.equal(Q.evaluate('2028-01-01',y2027,today),null);
- const monthOnly=Q.evaluate('2027-02-00',y2027,today);assert.ok(monthOnly);assert.equal(monthOnly.label,'02/2027');assert.equal(monthOnly.expiry.iso,'2027-02-28');
+ const monthOnly=Q.evaluate('2027-02-00',y2027,today);assert.ok(monthOnly);assert.equal(monthOnly.label,'02/2027');assert.equal(Q.evaluate('2027-07-19',y2027,today).label,'07/2027','month and year only, never the day');assert.equal(monthOnly.expiry.iso,'2027-02-28');
  assert.equal(Q.evaluate('2026-11-15',{mode:'RANGE',range_start:'2026-11-01',range_end:'2026-11-30'},today).expired,true);
 });
 test('the setting is one server read per pharmacy shared by Desktop and Handheld, and it is cached for offline display',async()=>{
@@ -78,7 +78,7 @@ test('batch-specific alert inside the existing card on Desktop and Handheld; dif
   const f=fixture({handheld});setSetting(f,{mode:'M6',revision:1});
   f.Q.render({...SCAN,lot:'NEAR',expiry:'2027-02-28'});
   const alert=f.document.querySelector('.rxExpiryAlert');
-  assert.equal(alert.hidden,false);assert.match(alert.textContent,handheld?/EXP 02\/27/:/Expiry 28\/02\/2027/);assert.match(alert.getAttribute('title'),/Batch NEAR/);
+  assert.equal(alert.hidden,false);assert.equal(alert.querySelector('[data-rx-exp-date]').textContent,handheld?'EXP 02/27':'Expiry 02/2027');assert.match(alert.getAttribute('title'),/Batch NEAR/);
   assert.ok(handheld?alert.parentElement.classList.contains('lastScanMetaRow'):alert.closest('.cardHeader'),'alert stays inside the existing card');
   f.Q.render({...SCAN,lot:'FAR',expiry:'2029-01-31'});
   assert.equal(alert.hidden,true,'same product, later batch: no alert');
