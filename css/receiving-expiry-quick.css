@@ -100,3 +100,4 @@ body.zebraDevice #lastScanCard>.rxExpiryAddHandheld{position:absolute;top:6px;ri
 .expiryAlertSettingsCard .pfhField>span{font-size:12px;font-weight:650;color:#50647e}
 .expiryAlertSettingsCard .pfhField .pfSelect,.expiryAlertSettingsCard .pfhField .pfSelectTrigger{height:40px}
 .expiryAlertSettingsCard .pfhField .pfSelectTrigger{font-size:14px;font-weight:650;color:#173b59;border-color:#b5cadd}
+.rxExpiryFields .rxExpiryFieldWide{grid-column:1/-1}

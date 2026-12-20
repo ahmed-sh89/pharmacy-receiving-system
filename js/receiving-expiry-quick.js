@@ -351,10 +351,11 @@ const ReceivingExpiryQuick=(()=>{
   batch.readOnly=lockBatch;month.readOnly=lockExpiry;year.readOnly=lockExpiry;qty.readOnly=lockQty;
   const workerSelect=document.createElement('select');workerSelect.className='rxExpirySelect';workerSelect.setAttribute('aria-label','Operator');workerSelect.disabled=true;
   const expiryRow=document.createElement('div');expiryRow.className='rxExpiryDateRow';expiryRow.append(month,year);
-  const expiryLabel=document.createElement('div');expiryLabel.className='rxExpiryField';
+  const expiryLabel=document.createElement('div');expiryLabel.className='rxExpiryField rxExpiryFieldWide';
   const expiryCaption=document.createElement('span');expiryCaption.textContent='Expiry';if(lockExpiry&&facts){const n=document.createElement('em');n.textContent='2D';expiryCaption.appendChild(n);}
   expiryLabel.append(expiryCaption,expiryRow);
-  grid.append(field('Quantity',qty),field('Batch',batch,lockBatch&&facts?'2D':''),expiryLabel,field('Operator',workerSelect));
+  const operatorField=field('Operator',workerSelect);operatorField.classList.add('rxExpiryFieldWide');
+  grid.append(field('Quantity',qty),field('Batch',batch,lockBatch&&facts?'2D':''),expiryLabel,operatorField);
   const status=document.createElement('p');status.className='rxExpiryStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const footer=document.createElement('footer');const cancel=document.createElement('button');cancel.type='button';cancel.className='rxExpiryCancel';cancel.textContent='Cancel';
   const confirm=document.createElement('button');confirm.type='submit';confirm.className='rxExpiryConfirm';confirm.textContent=prior?'Check / Retry':'Add to Expiry';
