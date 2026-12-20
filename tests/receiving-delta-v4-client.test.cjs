@@ -300,7 +300,7 @@ test("permissions allowlist and cache-busting tags include Delta V4", () => {
     assert.match(perms, /"list_pharmflow_cloud_transactions_delta_v3":\["RECEIVING",false\]/);
     const html = fs.readFileSync("index.html", "utf8");
     assert.equal((html.match(/cloud-workspace\.js\?v=ORDER_CYCLE_CLIENT_20261209/g) || []).length, 2);
-    assert.equal((html.match(/js\/permissions\.js\?v=STARTUP_PERMS_EARLY_20261209/g) || []).length, 2);
+    assert.equal((html.match(/js\/permissions\.js\?v=EXPIRY_QUICK_20261219/g) || []).length, 2);
 });
 
 /* Startup parallelization: the first V4 page is requested together with the

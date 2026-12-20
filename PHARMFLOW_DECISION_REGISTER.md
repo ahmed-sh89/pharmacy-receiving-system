@@ -73,3 +73,21 @@ Purple reserved primarily for active Enterprise tab; neutral/blue scan/search/ac
 2. Command levels: Discussion (no changes); Investigation (read-only); «موافق staging» (implement, test, deploy to Staging, return the Preview URL); «موافق production» / «نفذ على production مباشرة» (implement, test and release through the protected PR workflow without manual Staging acceptance).
 3. Production database changes, destructive operations, Edge Function deploys and security or permission changes always need separate explicit approval.
 4. Branch protection and essential tests are never bypassed. Already-authorized steps are not re-requested. Interrupted releases are revalidated before resuming.
+
+
+## 2026-12-20 — Receiving → Expiry refinements and release
+
+1. Expiry month/year are chosen from the Expiry capture dropdowns (no typed MM/YYYY) on Desktop and Handheld.
+2. The custom alert range uses the Receiving History calendar (any date, multi-year) plus a one-step complete calendar year.
+3. The Expiry card state always derives from the live Last Scan; a previous item's batch/date/status is never shown, and a late Expiry answer never changes the current item.
+4. Handheld CLEAR is a visual reset only: transient indicators (saved acknowledgement, Expiry chip/button) must disappear; saved Receiving data is never touched.
+5. Owner approved the vite 8.4.4 / linkedom 0.18.15 update so the required security check passes.
+
+## 2026-12-19 — Receiving → Expiry quick integration
+
+1. The Expiry Alert period is one server-side setting per pharmacy (Desktop and Handheld share it); pharmacy administrators with Expiry write change it. Default 6 months. Preset periods include already expired batches; Custom is an inclusive From/To date range.
+2. The alert belongs to the scanned Batch expiry (Last Scan), never to the product alone.
+3. Add to Expiry is optional and never part of Receiving: it calls only the existing Expiry capture RPCs, never Receiving writers, and Receiving never waits for it.
+4. Each add is a new Expiry operation (additive). A lost response may only be retried with the same operation id and identical payload. Within one Receiving batch, only the quantity not yet added is proposed.
+5. Source: GS1 adds keep the exact scan (`scan_format` GS1); manual adds use the item identifier (`scan_format` PLAIN). No new identity model.
+
