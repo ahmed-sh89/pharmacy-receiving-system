@@ -1,6 +1,9 @@
 /* Receiving → Expiry quick integration. Compact, inline; no card height change. */
 .rxExpiryQuick{display:flex;align-items:center;gap:8px;min-width:0}
 .rxExpiryQuick[hidden],.rxExpiryQuick [hidden]{display:none!important}
+/* The alert and action are moved out of the group on Handheld; [hidden] must
+   still win over their display rule or a previous item's alert stays visible. */
+.rxExpiryAlert[hidden],.rxExpiryAddButton[hidden]{display:none!important}
 .rxExpiryAlert{display:inline-flex;align-items:center;gap:6px;min-width:0;height:30px;padding:0 10px;border:1px solid #f1b5b5;border-radius:8px;background:#fff1f1;color:#b42318;font-size:12px;font-weight:700;line-height:1;white-space:nowrap}
 .rxExpiryAlert svg{width:14px;height:14px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .rxExpiryAlert b{font-weight:800}
@@ -62,12 +65,38 @@ body.zebraDevice #lastScanCard>.rxExpiryAddHandheld{position:absolute;top:6px;ri
 .expiryAlertModes{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .expiryAlertModes button{height:36px;padding:0 14px;border:1px solid #cad6e5;border-radius:8px;background:#fff;color:#243b55;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .expiryAlertSettingsCard .expiryAlertModes button.isSelected,#page-settings .expiryAlertModes button[aria-checked="true"]{border-color:var(--primary,#0b5ed7);background:var(--primary-soft,#eaf2ff);color:var(--primary,#0b5ed7)}
-.expiryAlertRange{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-bottom:12px}
+.expiryAlertRange{display:grid;grid-template-columns:repeat(3,minmax(150px,190px));align-items:end;gap:10px;margin:0 0 12px}
 .expiryAlertRange[hidden]{display:none}
-.expiryAlertRange label{display:grid;gap:4px;font-size:12px;font-weight:650;color:#50647e}
-.expiryAlertRange input{height:36px;padding:0 10px;border:1px solid #bdcbdc;border-radius:8px;background:#fff;color:#1d2433;font:inherit;font-size:14px}
-.expiryAlertRange .secondaryButton{height:36px}
 .expiryAlertActions{display:flex;align-items:center;gap:12px}
 .expiryAlertMessage{font-size:13px;color:#50647e}
 .expiryAlertMessage.isError{color:#b42318;font-weight:650}
 .expiryAlertMessage.isSuccess{color:#1f7a4a;font-weight:700}
+
+/* Month / Year dropdowns: the Expiry capture pfSelect component, same look. */
+.rxExpiryDialog.hasOpenSelect,.rxExpiryOverlay .rxExpiryDialog.hasOpenSelect{overflow:visible}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelect{position:relative;width:100%;min-width:0;height:40px;margin:0;padding:0;border:0;background:none;outline:none}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectTrigger{display:flex;align-items:center;gap:8px;width:100%;height:40px;margin:0;padding:0 10px;border:1px solid #b7c5d4;border-radius:8px;background:#fff;color:#263950;font-family:inherit;font-size:15px;text-align:left;cursor:pointer;box-sizing:border-box}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelect:focus-visible .pfSelectTrigger{outline:2px solid #628aad;outline-offset:2px}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectValue{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectChevron{flex:none;width:16px;height:16px;fill:none;stroke:#738298;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectMenu{position:absolute;z-index:180;top:calc(100% + 5px);left:0;width:100%;min-width:120px;max-height:230px;overflow:auto;padding:5px;border:1px solid #c7d2e0;border-radius:9px;background:#fff;box-shadow:0 12px 30px #23354d26;box-sizing:border-box}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectMenu[hidden]{display:none}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectOption{display:flex;align-items:center;gap:8px;width:100%;min-height:38px;margin:0;padding:7px 9px;border:0;border-radius:6px;background:#fff;color:#34465e;font-family:inherit;font-size:14px;text-align:left;cursor:pointer}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectOption>span:first-child{flex:1}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectCheck{visibility:hidden}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectOption.is-selected:not([data-value=""]) .pfSelectCheck{visibility:visible}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectOption:hover,:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectOption.is-selected{background:#e6f5ec;color:#236041}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelectOption:focus-visible{outline:2px solid #7454b4;outline-offset:2px}
+:is(.rxExpiryDialog,.expiryAlertSettingsCard) .pfSelect[data-disabled="true"] .pfSelectTrigger{background:#f3f6fa;color:#50647e;cursor:default}
+.rxExpiryDateRow{grid-template-columns:1fr 1fr}
+/* Handheld: the Expiry Handheld variant (44px, larger touch targets, purple selection). */
+.rxExpiryOverlay.isHandheld .pfSelect{height:44px}
+.rxExpiryOverlay.isHandheld .pfSelectTrigger{height:44px;min-height:44px;gap:6px;padding:0 10px;border-color:#b8c6da;border-radius:9px;color:#243b55;font-size:16px;font-weight:750}
+.rxExpiryOverlay.isHandheld .pfSelectMenu{top:100%;max-height:190px;padding:4px;border-color:#cad6e5;box-shadow:0 8px 24px #243b551a}
+.rxExpiryOverlay.isHandheld .pfSelectOption{justify-content:space-between;gap:12px;min-height:44px;padding:8px;font-size:15px;font-weight:700;color:#243b55}
+.rxExpiryOverlay.isHandheld .pfSelectOption:hover{background:#fff;color:#243b55}
+.rxExpiryOverlay.isHandheld .pfSelectOption.is-selected{background:#f3effb;color:#5f439c}
+/* Settings custom range: Receiving History From / To calendar controls. */
+.expiryAlertSettingsCard .pfhField>span{font-size:12px;font-weight:650;color:#50647e}
+.expiryAlertSettingsCard .pfhField .pfSelect,.expiryAlertSettingsCard .pfhField .pfSelectTrigger{height:40px}
+.expiryAlertSettingsCard .pfhField .pfSelectTrigger{font-size:14px;font-weight:650;color:#173b59;border-color:#b5cadd}

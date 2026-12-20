@@ -155,6 +155,17 @@ const ReceivingExpiryQuick=(()=>{
  const setPending=value=>writeJSON(store(),pendingKey(),value);
  const definitive=error=>error?.serverRejected===true&&[400,401,403,404,409,422].includes(Number(error.httpStatus));
 
+ /* The live Last Scan is the only source of the card's Expiry state. An
+    enriched copy passed by refreshLastScan is reused only while it still
+    describes that same scan; any other item/scan (or Clear) replaces it, so a
+    previous item's batch, date or status can never be shown again. */
+ const scanIdentity=s=>s?[normCode(s.itemCode),text(s.transactionId),text(s.scanTime),text(s.lot),text(s.expiry)].join('|'):'';
+ function currentScan(){
+  const live=typeof AppState!=='undefined'&&AppState?.workspace?AppState.workspace.lastScan||null:undefined;
+  if(live!==undefined&&scanIdentity(lastScanRef)!==scanIdentity(live))lastScanRef=live;
+  return lastScanRef;
+ }
+
  /* ---------- card UI ---------- */
  function ensureGroup(){
   const card=document.getElementById('lastScanCard');if(!card)return null;
@@ -187,7 +198,7 @@ const ReceivingExpiryQuick=(()=>{
  function render(scan){
   try{
    if(arguments.length)lastScanRef=scan||null;
-   scan=lastScanRef??(typeof AppState!=='undefined'?AppState.workspace?.lastScan:null);
+   scan=currentScan();
    syncTracking(scan);
    const parts=ensureGroup();if(!parts)return;
    const {group,alert,button}=parts,label=button.querySelector('[data-rx-exp-label]'),onHandheld=handheld();
@@ -211,6 +222,75 @@ const ReceivingExpiryQuick=(()=>{
    group.hidden=onHandheld||(alert.hidden&&button.hidden);
   }catch(error){console.warn('Expiry quick view skipped',error);}
  }
+
+ /* ---------- Month / Year dropdowns ----------
+    Same pfSelect component, options and interaction as the Expiry capture
+    screen (Month 1–12 with short name; Year = this year + next 10). */
+ const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ function closeSelect(el,restoreFocus=false){
+  if(!el)return;el.classList.remove('is-open');el.setAttribute('aria-expanded','false');
+  const menu=el.querySelector('.pfSelectMenu');if(menu)menu.hidden=true;
+  el.closest('.rxExpiryDialog,.expiryAlertSettingsCard')?.classList.remove('hasOpenSelect');
+  if(restoreFocus)el.focus?.({preventScroll:true});
+ }
+ function openSelect(el){
+  if(el.dataset.disabled==='true')return;
+  const root=el.closest('.rxExpiryDialog,.expiryAlertSettingsCard')||document;
+  root.querySelectorAll('.pfSelect.is-open').forEach(other=>{if(other!==el)closeSelect(other);});
+  el.classList.add('is-open');el.setAttribute('aria-expanded','true');
+  const menu=el.querySelector('.pfSelectMenu');if(menu)menu.hidden=false;
+  root.classList?.add('hasOpenSelect');
+  const selected=menu?.querySelector('.pfSelectOption.is-selected')||menu?.querySelector('.pfSelectOption:not([data-value=""])');
+  selected?.scrollIntoView?.({block:'nearest'});
+  if(!handheld())selected?.focus?.({preventScroll:true});
+ }
+ function expirySelect(kind,label,initial,{years}={}){
+  const el=document.createElement('div');el.className='pfSelect rxPfSelect';el.dataset.expirySelect=kind;el.dataset.value='';el.tabIndex=0;
+  el.setAttribute('role','combobox');el.setAttribute('aria-label',label);el.setAttribute('aria-expanded','false');
+  el.innerHTML='<button type="button" class="pfSelectTrigger" tabindex="-1"><span class="pfSelectValue"></span><svg class="pfSelectChevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"></path></svg></button><div class="pfSelectMenu" role="listbox" hidden></div>';
+  const placeholder=kind==='month'?'Month':'Year';
+  let list;
+  if(kind==='month')list=MONTHS.map((m,i)=>({value:String(i+1),label:`${handheld()?pad(i+1):i+1} · ${m}`}));
+  else{
+   const now=new Date().getFullYear(),set=new Set(years||Array.from({length:11},(_,i)=>now+i));
+   if(Number(initial)>=2020&&Number(initial)<=2200)set.add(Number(initial));
+   list=[...set].sort((a,b)=>a-b).map(y=>({value:String(y),label:String(y)}));
+  }
+  const menu=el.querySelector('.pfSelectMenu');
+  [{value:'',label:placeholder},...list].forEach(o=>{
+   const b=document.createElement('button');b.type='button';b.className='pfSelectOption';b.setAttribute('role','option');b.setAttribute('aria-selected','false');
+   b.dataset.value=o.value;b.dataset.label=o.label;b.innerHTML='<span></span><span class="pfSelectCheck" aria-hidden="true">✓</span>';b.firstChild.textContent=o.label;
+   b.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();set(o.value,true);closeSelect(el,true);});
+   menu.appendChild(b);
+  });
+  function set(v,emit=false){
+   v=text(v);if(!list.some(o=>o.value===v))v='';el.dataset.value=v;
+   const opt=list.find(o=>o.value===v);el.querySelector('.pfSelectValue').textContent=opt?.label||placeholder;
+   menu.querySelectorAll('.pfSelectOption').forEach(o=>{const on=o.dataset.value===v;o.classList.toggle('is-selected',on);o.setAttribute('aria-selected',String(on));});
+   if(emit)el.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  Object.defineProperty(el,'value',{configurable:true,get:()=>el.dataset.value||'',set:v=>set(kind==='month'&&v!==''&&v!=null?String(Number(v)):v)});
+  Object.defineProperty(el,'readOnly',{configurable:true,get:()=>el.dataset.disabled==='true',set:on=>{
+   el.dataset.disabled=on?'true':'false';el.setAttribute('aria-disabled',String(!!on));el.tabIndex=on?-1:0;
+   el.querySelector('.pfSelectTrigger').disabled=!!on;if(on)closeSelect(el);}});
+  el.querySelector('.pfSelectTrigger').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();el.classList.contains('is-open')?closeSelect(el,true):openSelect(el);});
+  el.addEventListener('keydown',event=>{
+   const open=el.classList.contains('is-open'),options=[...menu.querySelectorAll('.pfSelectOption')],index=options.indexOf(document.activeElement);
+   if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){
+    event.preventDefault();if(!open){openSelect(el);return;}
+    const next=event.key==='Home'?0:event.key==='End'?options.length-1:Math.max(0,Math.min(options.length-1,index+(event.key==='ArrowDown'?1:-1)));
+    options[next]?.focus({preventScroll:true});options[next]?.scrollIntoView?.({block:'nearest'});return;
+   }
+   if((event.key==='Enter'||event.key===' ')&&open&&index>=0){event.preventDefault();options[index].click();return;}
+   if((event.key==='Enter'||event.key===' ')&&!open&&event.target===el){event.preventDefault();openSelect(el);return;}
+   if(event.key==='Tab'&&open)closeSelect(el);
+  });
+  set(initial==null||initial===''?'':String(Number(initial)));
+  return el;
+ }
+ document.addEventListener?.('pointerdown',event=>{
+  document.querySelectorAll('.rxPfSelect.is-open').forEach(el=>{if(!el.contains(event.target))closeSelect(el);});
+ },true);
 
  /* ---------- modal ---------- */
  function restoreScanner(){
@@ -248,7 +328,7 @@ const ReceivingExpiryQuick=(()=>{
  }
  async function open(){
   if(modal||inFlight)return;
-  const scan=lastScanRef??AppState?.workspace?.lastScan;
+  const scan=currentScan();
   if(!scan?.itemCode||!canAdd())return;
   const prior=pending();
   const facts=prior?null:gs1Facts(scan);
@@ -265,14 +345,14 @@ const ReceivingExpiryQuick=(()=>{
   const p=prior?.payload;
   const qty=input('number',p?p.quantity:(suggestedQty(scan)||''),{inputmode:'numeric',min:'1',max:'99999',step:'1','aria-label':'Quantity'});
   const batch=input('text',p?(p.batch_no||''):(facts?facts.batch||'':text(scan.lot)),{maxlength:facts?'20':'128','aria-label':'Batch',spellcheck:'false',autocapitalize:'off'});
-  const month=input('text',(p?p.expiry_month:exp?.month)?pad(p?p.expiry_month:exp.month):'',{inputmode:'numeric',maxlength:'2',pattern:'[0-9]*','aria-label':'Expiry month',placeholder:'MM'});
-  const year=input('text',p?p.expiry_year:(exp?.year||''),{inputmode:'numeric',maxlength:'4',pattern:'[0-9]*','aria-label':'Expiry year',placeholder:'YYYY'});
+  const month=expirySelect('month','Expiry month',p?p.expiry_month:exp?.month);
+  const year=expirySelect('year','Expiry year',p?p.expiry_year:exp?.year);
   const lockBatch=!!p||!!facts?.batch,lockExpiry=!!p||!!facts?.expiry,lockQty=!!p;
   batch.readOnly=lockBatch;month.readOnly=lockExpiry;year.readOnly=lockExpiry;qty.readOnly=lockQty;
   const workerSelect=document.createElement('select');workerSelect.className='rxExpirySelect';workerSelect.setAttribute('aria-label','Operator');workerSelect.disabled=true;
   const expiryRow=document.createElement('div');expiryRow.className='rxExpiryDateRow';expiryRow.append(month,year);
   const expiryLabel=document.createElement('div');expiryLabel.className='rxExpiryField';
-  const expiryCaption=document.createElement('span');expiryCaption.textContent='Expiry (MM / YYYY)';if(lockExpiry&&facts){const n=document.createElement('em');n.textContent='2D';expiryCaption.appendChild(n);}
+  const expiryCaption=document.createElement('span');expiryCaption.textContent='Expiry';if(lockExpiry&&facts){const n=document.createElement('em');n.textContent='2D';expiryCaption.appendChild(n);}
   expiryLabel.append(expiryCaption,expiryRow);
   grid.append(field('Quantity',qty),field('Batch',batch,lockBatch&&facts?'2D':''),expiryLabel,field('Operator',workerSelect));
   const status=document.createElement('p');status.className='rxExpiryStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -281,9 +361,9 @@ const ReceivingExpiryQuick=(()=>{
   footer.append(cancel,confirm);form.append(head,item,grid,status,footer);overlay.appendChild(form);document.body.appendChild(overlay);
   const key=event=>{
    if(!modal)return;
-   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
+   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();const open=form.querySelector('.pfSelect.is-open');if(open){closeSelect(open,true);return;}close();return;}
    if(event.key!=='Tab')return;
-   const nodes=[...form.querySelectorAll('button:not(:disabled),input:not([readonly]):not(:disabled),select:not(:disabled)')];
+   const nodes=[...form.querySelectorAll('button:not(:disabled):not(.pfSelectTrigger):not(.pfSelectOption),input:not([readonly]):not(:disabled),select:not(:disabled),.pfSelect:not([data-disabled="true"])')];
    const first=nodes[0],last=nodes[nodes.length-1];
    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
@@ -293,7 +373,7 @@ const ReceivingExpiryQuick=(()=>{
   x.onclick=close;cancel.onclick=close;overlay.addEventListener('mousedown',event=>{if(event.target===overlay)close();});
   // Handheld: never raise the soft keyboard on open. Desktop: start at the first empty field.
   if(handheld())confirm.focus({preventScroll:true});
-  else (!qty.value?qty:!lockExpiry&&!month.value?month:confirm).focus({preventScroll:true});
+  else (!qty.value?qty:!lockExpiry&&!month.value?month:!lockExpiry&&!year.value?year:confirm).focus({preventScroll:true});
   confirm.disabled=true;status.textContent='Loading Operators…';
   try{
    const {workers,selected}=await resolveWorkers();if(!modal||modal.overlay!==overlay)return;
@@ -311,8 +391,8 @@ const ReceivingExpiryQuick=(()=>{
    if(!current){
     const q=Number(qty.value),mm=/^\d{1,2}$/.test(month.value.trim())?Number(month.value):NaN,yy=/^\d{4}$/.test(year.value.trim())?Number(year.value):NaN,b=batch.value.trim();
     if(!Number.isInteger(q)||q<1||q>99999)return fail('Enter quantity',qty);
-    if(!Number.isInteger(mm)||mm<1||mm>12)return fail('Enter expiry month',month);
-    if(!Number.isInteger(yy)||yy<2020||yy>2200)return fail('Enter expiry year',year);
+    if(!Number.isInteger(mm)||mm<1||mm>12)return fail('Select expiry month',month);
+    if(!Number.isInteger(yy)||yy<2020||yy>2200)return fail('Select expiry year',year);
     if(!workerSelect.value)return fail('Select operator',workerSelect);
     if(!facts?.batch&&b&&typeof ExpiryOperation!=='undefined'&&ExpiryOperation.batchIsScannerPayload(b))return fail('Use Scan Barcode, not Batch',batch);
     let identifier,raw,format;
@@ -335,7 +415,10 @@ const ReceivingExpiryQuick=(()=>{
    modal.busy=false;cancel.disabled=x.disabled=false;
    if(result.ok){
     current=null;
-    if(normCode(scan.itemCode)===op.itemCode)recordAdded(scan,op.payload.quantity);
+    // A late answer for an item the worker already left is saved on the
+    // server but must not touch the current item's tracking or card.
+    const live=currentScan();
+    if(live&&normCode(live.itemCode)===op.itemCode&&scanIdentity(live)===scanIdentity(scan))recordAdded(live,op.payload.quantity);
     status.textContent=`✓ Added ${op.payload.quantity} to Expiry`;status.classList.add('isSuccess');
     render();setTimeout(()=>{if(modal?.overlay===overlay)close();},handheld()?450:700);
     return;
@@ -414,21 +497,36 @@ const ReceivingExpiryQuick=(()=>{
    <div class="expiryAlertModes" role="radiogroup" aria-label="Expiry Alert period">
     <button type="button" role="radio" data-mode="M3">3 months</button><button type="button" role="radio" data-mode="M6">6 months</button><button type="button" role="radio" data-mode="M12">12 months</button><button type="button" role="radio" data-mode="RANGE">Custom</button>
    </div>
-   <div class="expiryAlertRange" hidden><label><span>From</span><input type="date" data-alert-start min="2020-01-01" max="2200-12-31"></label><label><span>To</span><input type="date" data-alert-end min="2020-01-01" max="2200-12-31"></label><button type="button" class="secondaryButton" data-alert-year>Full year</button></div>
+   <form class="expiryAlertRange pfhPage" hidden novalidate>
+    <div class="pfhField expiryAlertYearField"><span>Full year</span><div data-alert-year-slot></div></div>
+    <div class="pfhField pfhDateField"><span id="expiryAlertLabelFrom">From</span><button class="pfhControl pfhDateButton" type="button" data-pfh-date="from" aria-labelledby="expiryAlertLabelFrom expiryAlertDateFrom" aria-haspopup="dialog" aria-expanded="false"><span id="expiryAlertDateFrom">Select date</span></button><input type="hidden" name="from" data-alert-start></div>
+    <div class="pfhField pfhDateField"><span id="expiryAlertLabelTo">To</span><button class="pfhControl pfhDateButton" type="button" data-pfh-date="to" aria-labelledby="expiryAlertLabelTo expiryAlertDateTo" aria-haspopup="dialog" aria-expanded="false"><span id="expiryAlertDateTo">Select date</span></button><input type="hidden" name="to" data-alert-end></div>
+   </form>
    <div class="expiryAlertActions"><button type="button" class="primaryButton" data-alert-save>Save</button><span class="expiryAlertMessage" role="status" aria-live="polite"></span></div>`;
   const operators=document.getElementById('expiryWorkersSettingsCard');
   if(operators?.parentElement===panel)panel.insertBefore(card,operators);else panel.appendChild(card);
   let mode='M6';
   const buttons=[...card.querySelectorAll('[data-mode]')],range=card.querySelector('.expiryAlertRange'),start=card.querySelector('[data-alert-start]'),end=card.querySelector('[data-alert-end]'),message=card.querySelector('.expiryAlertMessage'),save=card.querySelector('[data-alert-save]');
-  const paint=()=>{buttons.forEach(b=>{const on=b.dataset.mode===mode;b.setAttribute('aria-checked',String(on));b.classList.toggle('isSelected',on);b.tabIndex=on?0:-1;});range.hidden=mode!=='RANGE';};
-  card.fill=value=>{mode=value?.mode||'M6';start.value=value?.range_start||'';end.value=value?.range_end||'';paint();message.textContent='';};
+  // Same calendar as Receiving History (From / To, any past or future date,
+  // ranges may span years) plus a one-step complete calendar year.
+  const now=new Date().getFullYear();
+  const yearSelect=expirySelect('year','Full calendar year','',{years:Array.from({length:12},(_,i)=>now-1+i)});
+  yearSelect.querySelector('.pfSelectValue').textContent='Select year';
+  card.querySelector('[data-alert-year-slot]').replaceWith(yearSelect);
+  range.addEventListener('submit',event=>event.preventDefault());
+  let picker=null;
+  if(typeof pfhDatePicker==='function')picker=pfhDatePicker(range,()=>{syncYear();message.textContent='';},{beforeOpen:()=>closeSelect(yearSelect)});
+  else{start.type=end.type='date';start.hidden=end.hidden=false;range.querySelectorAll('.pfhDateButton').forEach(b=>b.hidden=true);}
+  const syncYear=()=>{const y=start.value.slice(0,4);const full=y&&start.value===`${y}-01-01`&&end.value===`${y}-12-31`;yearSelect.value=full?y:'';if(!full)yearSelect.querySelector('.pfSelectValue').textContent='Select year';};
+  yearSelect.addEventListener('change',()=>{const y=yearSelect.value;if(!y)return;start.value=`${y}-01-01`;end.value=`${y}-12-31`;picker?.sync();message.textContent='';});
+  const paint=()=>{buttons.forEach(b=>{const on=b.dataset.mode===mode;b.setAttribute('aria-checked',String(on));b.classList.toggle('isSelected',on);b.tabIndex=on?0:-1;});range.hidden=mode!=='RANGE';if(range.hidden){picker?.close();closeSelect(yearSelect);}};
+  card.fill=value=>{mode=value?.mode||'M6';start.value=value?.range_start||'';end.value=value?.range_end||'';picker?.sync();syncYear();paint();message.textContent='';};
   buttons.forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.mode;paint();message.textContent='';}));
-  card.querySelector('[data-alert-year]').addEventListener('click',()=>{const y=Number((start.value||'').slice(0,4))||new Date().getFullYear()+1;start.value=`${y}-01-01`;end.value=`${y}-12-31`;});
   save.addEventListener('click',async()=>{
    if(save.disabled)return;
    const next={mode,range_start:mode==='RANGE'?start.value:null,range_end:mode==='RANGE'?end.value:null};
    message.className='expiryAlertMessage';
-   if(mode==='RANGE'&&(!next.range_start||!next.range_end||next.range_start>next.range_end)){message.textContent='Select a valid From and To date';message.classList.add('isError');return;}
+   if(mode==='RANGE'&&(!next.range_start||!next.range_end||next.range_start>next.range_end)){message.textContent=!next.range_start||!next.range_end?'Select From and To dates':'To must be on or after From';message.classList.add('isError');return;}
    save.disabled=true;message.textContent='Saving…';
    try{card.fill(await saveSetting(next));message.textContent='✓ Saved';message.classList.add('isSuccess');}
    catch(error){message.textContent=/CONFLICT/.test(text(error?.message))?'Changed on another device — reloaded, review and save again':friendly(error).replace('Expiry rejected: ','');message.classList.add('isError');if(/CONFLICT/.test(text(error?.message)))card.fill(await loadSetting(true));}
@@ -449,6 +547,6 @@ const ReceivingExpiryQuick=(()=>{
  document.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-settingReadAt>60000)void loadSetting(true);});
  if(typeof AppEvents!=='undefined'&&AppEvents.on)AppEvents.on('route:changed',p=>{if(p?.routeName==='settings')void refreshSettingsCard();else if(Date.now()-settingReadAt>60000)void loadSetting(true);});
 
- return {render,rememberScan,evaluate,parseExpiry,remainingText,loadSetting,saveSetting,suggestedQty,submit,open,close,_state:()=>({setting,pending:pending()})};
+ return {render,rememberScan,evaluate,parseExpiry,remainingText,loadSetting,saveSetting,suggestedQty,submit,open,close,refreshSettingsCard,_state:()=>({setting,pending:pending()})};
 })();
 window.ReceivingExpiryQuick=ReceivingExpiryQuick;
