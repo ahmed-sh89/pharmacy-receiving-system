@@ -1,4 +1,4 @@
-## 20 December 2026 — Receiving → Expiry refinements, TC26 fixes and Production release (READY FOR TEST)
+## 20 December 2026 — Receiving → Expiry refinements, TC26 fixes and Production release (USER VERIFIED — DONE)
 
 Month/Year dropdowns (Expiry pfSelect) in Add to Expiry; Custom Date Range uses the Receiving History calendar plus a one-step full year; fixed the Handheld stale Expiry alert and the CLEAR button (both: `[hidden]` overridden by display rules; card state now follows the live Last Scan); vite 8.4.4 and linkedom 0.18.15 (npm audit clean). Production migration `20261219232455_expiry_alert_setting`.
 

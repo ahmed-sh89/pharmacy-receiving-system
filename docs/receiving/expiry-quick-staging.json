@@ -2,10 +2,10 @@
   "production_base": "e24ca3fc8f60a64cd6f9210052abc46b4cbae49d",
   "scope": "Receiving \u2192 Expiry quick integration and 20 Dec 2026 refinements, TC26 fixes and vite/linkedom security update (Production release). New files: js/receiving-expiry-quick.js, css/receiving-expiry-quick.css, tests/receiving-expiry-quick.test.cjs, supabase/migrations/20261219232455_expiry_alert_setting.sql.",
   "changes": {
-    "PHARMFLOW_CHANGELOG.md": "a1c559e99bf5f412107cfe3819f85f7edef8e885",
-    "PHARMFLOW_CURRENT_CHECKPOINT.md": "30f881897a71892651bd4ec41b879099cbe38a61",
+    "PHARMFLOW_CHANGELOG.md": "865e41639a533d3aff508d2d2fde3ecbf4b99127",
+    "PHARMFLOW_CURRENT_CHECKPOINT.md": "816b6cf771ecf5f1e2bc289844aa37a2139225b3",
     "PHARMFLOW_DECISION_REGISTER.md": "1f69d8dc77fa413cef0135606d79f75fbec84f19",
-    "PHARMFLOW_TEST_MATRIX.md": "819953df60d48cd6013ebc76b1f7dffd74f29205",
+    "PHARMFLOW_TEST_MATRIX.md": "e7fe2fbaf73bb671c72612ac6ef9945667a1a7d5",
     "css/receiving-surface.css": "9037a30b19e09474feb1761094ec46fe4c8c9b9e",
     "docs/PHARMFLOW_CODE_MAP.md": "fbf4eabb596d89b647ac5239e54006758540bc73",
     "index.html": "6f1cf52d6a02bc9ecf4ee0ea131e2a39c33854ec",
