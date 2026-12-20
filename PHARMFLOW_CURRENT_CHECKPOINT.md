@@ -1,4 +1,14 @@
-# PharmFlow current checkpoint — 19 December 2026
+# PharmFlow current checkpoint — 20 December 2026
+
+## Receiving → Expiry quick integration — Production release — READY FOR TEST — 20 December 2026
+
+- **Owner approval (20 Dec 2026, 00:31 UTC):** four refinements/fixes, Production release of the feature, the Production Expiry Alert migration, and (decision card 00:34 UTC) the vite 8.4.4 / linkedom 0.18.15 security update.
+- **Month / Year:** the Add to Expiry modal uses the Expiry capture `pfSelect` dropdowns (Month 1–12 with short name, Handheld `01 · Jan`; Year = this year + 10, as the Expiry screen; a GS1 year outside that list is added so it is shown truthfully). No manual MM/YYYY typing. Full-width row, no truncation.
+- **Custom Date Range:** Settings → Operators → Expiry Alert reuses the Receiving History calendar (`pfhDatePicker`, From / To, any past or future day, multi-year) plus a one-step "Full year" dropdown (last year … +10) that sets 1 Jan – 31 Dec. Editing stays Desktop-only (pharmacy administrators); Handheld reads the same shared setting.
+- **Stale alert root cause:** on Handheld the alert and the action are moved out of their group; their `display` rule overrode the `[hidden]` attribute, so a hidden alert kept the previous item's text visible. A second path: repaints without an argument reused a cached scan. Fix: `[hidden]` wins (`display:none!important`), and the card state always derives from the live `AppState.workspace.lastScan`; a late Expiry answer for a previous item no longer touches the current item's tracking.
+- **CLEAR root cause:** CLEAR already reset the Last Scan state, but `body.zebraDevice.zebraReceivingActive .handheldScanSavedAck{display:flex!important}` kept "SCANNED +1 · PACK SAVED" visible after it was set hidden (pre-existing), and the Expiry chip/button had the same `[hidden]` problem. Fix: `.handheldScanSavedAck[hidden]{visibility:hidden!important}` (no height change) plus the rules above. CLEAR remains UI-only (no Receiving/ledger/manifest call).
+- **Tests:** `tests/receiving-expiry-quick.test.cjs` 19/19; release-isolation and CI suites: no new failure versus `main`; `npm audit` 0 vulnerabilities; build OK. Staging Preview `f75d947` (real Chromium, Desktop 1440 and TC26 360×640): dropdowns, 2027 full year, multi-year range 2026-10-15..2029-02-10 saved, stale alert hidden for an out-of-range item, CLEAR visibly resets, GS1 5 then 3 = 8 on the server, focus back to the scanner.
+- **Not done:** physical TC26 test (owner).
 
 ## Receiving → Expiry quick integration — Staging — READY FOR TEST — 19 December 2026
 

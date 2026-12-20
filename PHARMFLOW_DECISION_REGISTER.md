@@ -75,6 +75,14 @@ Purple reserved primarily for active Enterprise tab; neutral/blue scan/search/ac
 4. Branch protection and essential tests are never bypassed. Already-authorized steps are not re-requested. Interrupted releases are revalidated before resuming.
 
 
+## 2026-12-20 — Receiving → Expiry refinements and release
+
+1. Expiry month/year are chosen from the Expiry capture dropdowns (no typed MM/YYYY) on Desktop and Handheld.
+2. The custom alert range uses the Receiving History calendar (any date, multi-year) plus a one-step complete calendar year.
+3. The Expiry card state always derives from the live Last Scan; a previous item's batch/date/status is never shown, and a late Expiry answer never changes the current item.
+4. Handheld CLEAR is a visual reset only: transient indicators (saved acknowledgement, Expiry chip/button) must disappear; saved Receiving data is never touched.
+5. Owner approved the vite 8.4.4 / linkedom 0.18.15 update so the required security check passes.
+
 ## 2026-12-19 — Receiving → Expiry quick integration
 
 1. The Expiry Alert period is one server-side setting per pharmacy (Desktop and Handheld share it); pharmacy administrators with Expiry write change it. Default 6 months. Preset periods include already expired batches; Custom is an inclusive From/To date range.

@@ -1,3 +1,7 @@
+## 20 December 2026 — Receiving → Expiry refinements, TC26 fixes and Production release (READY FOR TEST)
+
+Month/Year dropdowns (Expiry pfSelect) in Add to Expiry; Custom Date Range uses the Receiving History calendar plus a one-step full year; fixed the Handheld stale Expiry alert and the CLEAR button (both: `[hidden]` overridden by display rules; card state now follows the live Last Scan); vite 8.4.4 and linkedom 0.18.15 (npm audit clean). Production migration `20261219232455_expiry_alert_setting`.
+
 ## 19 December 2026 — Receiving → Expiry quick integration (Staging, READY FOR TEST)
 
 Receiving shows a compact red expiry warning for the scanned Batch when it falls inside the pharmacy's shared Expiry Alert period (3/6/12 months or a custom date range), and offers an optional Add to Expiry (GS1 facts or manual entry) that writes through the existing Expiry capture RPCs without touching Receiving. Staging migration `20261219232455_expiry_alert_setting`.
